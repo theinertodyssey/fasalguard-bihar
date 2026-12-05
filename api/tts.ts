@@ -13,7 +13,24 @@ interface ApiResponse {
   send: (body: Buffer) => void;
 }
 
-function pcmToWavBuffer(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+/**
+ * Downsamples 24 kHz 16-bit mono PCM -> 12 kHz 16-bit mono PCM (2:1)
+ * to keep Vercel serverless WAV responses compact (<1.5 MB) and fast on 2G/3G.
+ */
+function downsample24kTo12k(pcm24k: Buffer): Buffer {
+  const sampleCount = Math.floor(pcm24k.length / 2);
+  const outSamples = Math.floor(sampleCount / 2);
+  const out = Buffer.alloc(outSamples * 2);
+  for (let i = 0; i < outSamples; i++) {
+    const s0 = pcm24k.readInt16LE(i * 4);
+    const s1 = pcm24k.readInt16LE(i * 4 + 2);
+    const avg = Math.round((s0 + s1) / 2);
+    out.writeInt16LE(avg, i * 2);
+  }
+  return out;
+}
+
+function pcmToWavBuffer(pcm: Buffer, sampleRate = 12000, channels = 1, bitsPerSample = 16): Buffer {
   const byteRate = (sampleRate * channels * bitsPerSample) / 8;
   const blockAlign = (channels * bitsPerSample) / 8;
   const header = Buffer.alloc(44);
@@ -22,8 +39,8 @@ function pcmToWavBuffer(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSa
   header.writeUInt32LE(36 + pcm.length, 4);
   header.write("WAVE", 8);
   header.write("fmt ", 12);
-  header.writeUInt32LE(16, 16); // PCM chunk size
-  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
   header.writeUInt16LE(channels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(byteRate, 28);
@@ -49,7 +66,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const text = (req.body?.text || "").toString().trim().slice(0, 900);
+  const text = (req.body?.text || "").toString().trim().slice(0, 420);
   if (!text) {
     res.status(400).json({ error: "Missing text" });
     return;
@@ -72,7 +89,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
             {
               parts: [
                 {
-                  text: `Speak clearly in a warm, calm, helpful Indian English agricultural advisor tone at a steady pace for a farmer: ${text}`,
+                  text: `Read aloud clearly in a calm, warm Indian English tone: ${text}`,
                 },
               ],
             },
@@ -103,8 +120,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const inline = payload.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       if (!inline?.data) continue;
 
-      const pcm = Buffer.from(inline.data, "base64");
-      const wav = pcmToWavBuffer(pcm, 24000, 1, 16);
+      const pcm24k = Buffer.from(inline.data, "base64");
+      const pcm12k = downsample24kTo12k(pcm24k);
+      const wav = pcmToWavBuffer(pcm12k, 12000, 1, 16);
 
       res.setHeader("Content-Type", "audio/wav");
       res.status(200).send(wav);

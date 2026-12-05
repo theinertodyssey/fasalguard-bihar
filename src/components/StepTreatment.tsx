@@ -119,12 +119,11 @@ export function StepTreatment({
 
   const speechSummary = [
     `Diagnosis for ${cropName} in ${plot.district}: ${cond.name}.`,
-    diagnosis.aiReasoning,
-    `Warning: ${diagnosis.differentialNote}`,
-    `Step 1 non-chemical actions: ${cond.ipmFirstSteps.join(". ")}.`,
+    diagnosis.differentialNote,
+    `First do these non-chemical steps: ${cond.ipmFirstSteps.slice(0, 2).join(". ")}.`,
     cond.dosePerAcreValue <= 0
       ? "No foliar chemical spray is needed for this condition."
-      : `Step 2 dosage for your ${plot.landSize} ${plot.landUnit} plot: Ask the agro-dealer for ${cond.activeIngredient}. Mix ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit} per ${plot.tankSizeLiters} liter tank. You need ${formatNum(plan.tanksNeeded, 1)} tanks total, which is ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit} total product. Estimated fair cost is ${plan.estimatedCostRangeINR[0]} to ${plan.estimatedCostRangeINR[1]} rupees. Wait ${cond.preHarvestIntervalDays} days before harvesting.`,
+      : `For your ${plot.landSize} ${plot.landUnit} plot, ask for ${cond.activeIngredient}. Mix ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit} per ${plot.tankSizeLiters} liter tank across ${formatNum(plan.tanksNeeded, 1)} tanks. Total product needed is ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit}. Wait ${cond.preHarvestIntervalDays} days before harvest.`,
   ].join(" ");
 
   const handleToggleSpeech = () => {

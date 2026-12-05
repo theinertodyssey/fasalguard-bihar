@@ -1,4 +1,4 @@
-const CACHE_NAME = "fasalguard-bihar-v1";
+const CACHE_NAME = "fasalguard-bihar-v2";
 const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.svg"];
 
 self.addEventListener("install", (event) => {

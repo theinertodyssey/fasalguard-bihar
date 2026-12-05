@@ -40,17 +40,24 @@ export function calculateDosagePlan(
   const waterNeededLiters = acres * condition.waterLitersPerAcre;
   const tanksNeeded = waterNeededLiters / tankSize;
   const dosePerTank =
-    (condition.dosePerAcreValue / condition.waterLitersPerAcre) * tankSize;
-  const totalDoseNeeded = acres * condition.dosePerAcreValue;
+    condition.dosePerAcreValue <= 0
+      ? 0
+      : (condition.dosePerAcreValue / condition.waterLitersPerAcre) * tankSize;
+  const totalDoseNeeded =
+    condition.dosePerAcreValue <= 0 ? 0 : acres * condition.dosePerAcreValue;
 
-  const minCost = Math.max(
-    15,
-    Math.round(acres * condition.estimatedCostPerAcreINR[0])
-  );
-  const maxCost = Math.max(
-    minCost + 15,
-    Math.round(acres * condition.estimatedCostPerAcreINR[1])
-  );
+  const isZeroCost =
+    condition.estimatedCostPerAcreINR[0] === 0 &&
+    condition.estimatedCostPerAcreINR[1] === 0;
+  const minCost = isZeroCost
+    ? 0
+    : Math.max(15, Math.round(acres * condition.estimatedCostPerAcreINR[0]));
+  const maxCost = isZeroCost
+    ? 0
+    : Math.max(
+        minCost + 15,
+        Math.round(acres * condition.estimatedCostPerAcreINR[1])
+      );
 
   return {
     sqFt,

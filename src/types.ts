@@ -7,7 +7,8 @@ export type ConditionCategory =
   | "bacterial"
   | "insect"
   | "nutrient"
-  | "viral";
+  | "viral"
+  | "healthy";
 
 export type ToxicityClass =
   | "None (Cultural/Bio)"
@@ -32,7 +33,7 @@ export interface CropCondition {
   localHint: string;
   scientificName: string;
   category: ConditionCategory;
-  severity: "high" | "moderate";
+  severity: "high" | "moderate" | "low";
   seasonTrigger: string;
   affectedParts: string[];
   symptomIds: string[];
@@ -41,7 +42,7 @@ export interface CropCondition {
   ipmFirstSteps: string[];
   activeIngredient: string;
   formulationExample: string;
-  dosePerAcreValue: number; // in ml or grams per acre
+  dosePerAcreValue: number; // in ml or grams per acre (0 if no chemical needed)
   doseUnit: "ml" | "g";
   waterLitersPerAcre: number;
   sprayIntervalDays: string;

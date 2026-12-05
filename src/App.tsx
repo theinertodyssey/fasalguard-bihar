@@ -7,6 +7,7 @@ import { FieldLogModal } from "./components/FieldLogModal";
 import { BIHAR_REGIONS } from "./data/biharRegions";
 import { CROP_CONDITIONS, SYMPTOM_OPTIONS } from "./data/cropKnowledge";
 import {
+  CropCondition,
   DiagnosisResult,
   PlotContext,
   QueuedPhotoCheck,
@@ -148,23 +149,108 @@ export function App() {
           differentialNote?: string;
           customAdvice?: string[];
           alternatives?: DiagnosisResult["alternatives"];
+          customCondition?: {
+            name?: string;
+            localHint?: string;
+            scientificName?: string;
+            category?: CropCondition["category"];
+            severity?: CropCondition["severity"];
+            visualChecklist?: string[];
+            ipmFirstSteps?: string[];
+            activeIngredient?: string;
+            formulationExample?: string;
+            dosePerAcreValue?: number;
+            doseUnit?: "ml" | "g";
+            waterLitersPerAcre?: number;
+            sprayIntervalDays?: string;
+            estimatedCostPerAcreINR?: [number, number];
+            toxicityClass?: CropCondition["toxicityClass"];
+            preHarvestIntervalDays?: number;
+            safetyWarnings?: string[];
+            dealerCheckNote?: string;
+          };
         };
       };
 
       const ai = data.result;
-      const matched =
-        cropCandidates.find((c) => c.id === ai?.matchedConditionId) ||
-        cropCandidates[0];
+      const presetMatch = cropCandidates.find(
+        (c) => c.id === ai?.matchedConditionId
+      );
+
+      let resolvedCondition: CropCondition;
+      if (presetMatch) {
+        resolvedCondition = presetMatch;
+      } else if (ai?.customCondition?.name) {
+        const cc = ai.customCondition;
+        resolvedCondition = {
+          id: `ai-custom-${Date.now()}`,
+          crop: payload.targetPlot.crop,
+          name: cc.name || "Specific Crop Condition",
+          localHint: cc.localHint || "Field Observation",
+          scientificName: cc.scientificName || "Verified via Gemini Vision",
+          category: cc.category || "fungal",
+          severity: cc.severity || "moderate",
+          seasonTrigger:
+            payload.weather.join(", ") || "Local Bihar field microclimate",
+          affectedParts: ["Leaf"],
+          symptomIds: [],
+          visualChecklist:
+            Array.isArray(cc.visualChecklist) && cc.visualChecklist.length > 0
+              ? cc.visualChecklist
+              : ["Verify lesion or pest pattern across 5–10 plants in plot"],
+          whyNotOther:
+            ai.differentialNote ||
+            "Confirm visual signs carefully before buying any agro-chemical.",
+          ipmFirstSteps:
+            Array.isArray(cc.ipmFirstSteps) && cc.ipmFirstSteps.length > 0
+              ? cc.ipmFirstSteps
+              : ["Remove severely affected leaves and check field drainage first."],
+          activeIngredient: cc.activeIngredient || "Consult local KVK",
+          formulationExample:
+            cc.formulationExample || "Generic ICAR-recommended formulation",
+          dosePerAcreValue:
+            typeof cc.dosePerAcreValue === "number" ? cc.dosePerAcreValue : 0,
+          doseUnit: cc.doseUnit === "g" ? "g" : "ml",
+          waterLitersPerAcre:
+            typeof cc.waterLitersPerAcre === "number" && cc.waterLitersPerAcre > 0
+              ? cc.waterLitersPerAcre
+              : 200,
+          sprayIntervalDays:
+            cc.sprayIntervalDays || "Apply only if economic threshold is crossed",
+          estimatedCostPerAcreINR:
+            Array.isArray(cc.estimatedCostPerAcreINR) &&
+            cc.estimatedCostPerAcreINR.length === 2
+              ? [
+                  Number(cc.estimatedCostPerAcreINR[0]) || 0,
+                  Number(cc.estimatedCostPerAcreINR[1]) || 0,
+                ]
+              : [0, 0],
+          toxicityClass: cc.toxicityClass || "Green (Slightly Toxic - Class IV)",
+          preHarvestIntervalDays:
+            typeof cc.preHarvestIntervalDays === "number"
+              ? cc.preHarvestIntervalDays
+              : 14,
+          safetyWarnings:
+            Array.isArray(cc.safetyWarnings) && cc.safetyWarnings.length > 0
+              ? cc.safetyWarnings
+              : ["Wear gloves and mask; follow CIB&RC bottle label instructions."],
+          dealerCheckNote:
+            cc.dealerCheckNote ||
+            "Ask for the generic active ingredient rather than costly mixed cocktails.",
+        };
+      } else {
+        resolvedCondition = cropCandidates[0];
+      }
 
       return {
         source: "gemini-ai",
         confidence: ai?.confidence || "High",
         confidenceScore: Number(ai?.confidenceScore) || 88,
-        primaryCondition: matched,
+        primaryCondition: resolvedCondition,
         aiReasoning:
           ai?.reasoning ||
           "Gemini AI matched your field report against ICAR/BAU Sabour Bihar agronomy data.",
-        differentialNote: ai?.differentialNote || matched.whyNotOther,
+        differentialNote: ai?.differentialNote || resolvedCondition.whyNotOther,
         customAdvice: Array.isArray(ai?.customAdvice)
           ? ai.customAdvice
           : undefined,
@@ -177,6 +263,17 @@ export function App() {
   };
 
   const handleRunDiagnosis = async (queuePhotoIfOffline: boolean) => {
+    if (
+      selectedSymptoms.length === 0 &&
+      notes.trim().length === 0 &&
+      !photo
+    ) {
+      setStatusBanner(
+        "Please tap at least one symptom chip, attach a photo, or describe what you see in the field."
+      );
+      return;
+    }
+
     setStatusBanner(null);
     setIsSaved(false);
     setIsSubmitting(true);

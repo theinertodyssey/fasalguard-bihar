@@ -2,23 +2,28 @@ import { CROP_CONDITIONS, SYMPTOM_OPTIONS } from "../data/cropKnowledge";
 import { CropCondition, DiagnosisResult, PlotContext } from "../types";
 
 const KEYWORD_BOOSTS: Array<{ conditionId: string; keywords: string[] }> = [
-  { conditionId: "paddy-blb", keywords: ["ooze", "stripe", "margin", "flood", "water"] },
-  { conditionId: "paddy-blast", keywords: ["diamond", "spindle", "eye", "neck", "dew"] },
+  { conditionId: "paddy-blb", keywords: ["ooze", "stripe", "streak", "margin", "wavy", "blb", "bacterial"] },
+  { conditionId: "paddy-blast", keywords: ["diamond", "spindle", "eye", "neck", "blast", "grey center"] },
+  { conditionId: "paddy-sheath-blight", keywords: ["sheath", "snakeskin", "banded", "waterline", "sclerotia"] },
+  { conditionId: "paddy-brown-spot", keywords: ["sesame", "brown spot", "dot", "halo", "potash"] },
+  { conditionId: "paddy-leaf-folder", keywords: ["fold", "roll", "stitched", "scrape", "transparent"] },
   { conditionId: "paddy-stem-borer", keywords: ["dead heart", "white ear", "hole", "pull", "borer"] },
-  { conditionId: "paddy-bph", keywords: ["hopper", "burnt", "circle", "patch", "base"] },
-  { conditionId: "paddy-khaira", keywords: ["rust", "zinc", "stunt", "brown", "khaira"] },
-  { conditionId: "maize-faw", keywords: ["whorl", "sawdust", "frass", "faw", "caterpillar", "ragged"] },
-  { conditionId: "maize-turcicum", keywords: ["cigar", "blight", "elliptical", "fog", "dew"] },
-  { conditionId: "maize-stem-borer", keywords: ["pinhole", "shot", "tunnel", "stalk"] },
-  { conditionId: "maize-nitrogen", keywords: ["yellow", "v-shape", "urea", "lower"] },
-  { conditionId: "wheat-spot-blotch", keywords: ["oval", "blotch", "brown", "warm", "humid"] },
-  { conditionId: "wheat-rust", keywords: ["powder", "orange", "yellow", "stripe", "rub"] },
-  { conditionId: "wheat-aphids", keywords: ["aphid", "sticky", "honeydew", "ear", "green bug"] },
+  { conditionId: "paddy-bph", keywords: ["hopper", "burnt", "circle", "patch", "base", "bph"] },
+  { conditionId: "paddy-khaira", keywords: ["rust", "zinc", "stunt", "khaira", "rusty"] },
+  { conditionId: "maize-faw", keywords: ["whorl", "sawdust", "frass", "faw", "armyworm", "ragged"] },
+  { conditionId: "maize-turcicum", keywords: ["cigar", "turcicum", "elliptical", "long lesion"] },
+  { conditionId: "maize-maydis", keywords: ["maydis", "rectangular", "tan", "vein", "small spot"] },
+  { conditionId: "maize-stem-borer", keywords: ["pinhole", "shot", "tunnel", "stalk", "borer"] },
+  { conditionId: "maize-nitrogen", keywords: ["yellow", "v-shape", "urea", "lower", "nitrogen"] },
+  { conditionId: "wheat-spot-blotch", keywords: ["oval", "blotch", "brown", "warm", "humid", "shrivel"] },
+  { conditionId: "wheat-rust", keywords: ["powder", "orange", "yellow", "stripe", "rub", "rust"] },
+  { conditionId: "wheat-aphids", keywords: ["aphid", "sticky", "honeydew", "ear", "green bug", "mahu"] },
   { conditionId: "wheat-termites", keywords: ["termite", "mud", "root", "dry", "deemak"] },
-  { conditionId: "potato-late-blight", keywords: ["fog", "white mold", "rot", "smell", "black", "wet"] },
-  { conditionId: "potato-early-blight", keywords: ["ring", "target", "concentric", "lower"] },
-  { conditionId: "potato-cutworm", keywords: ["cut", "night", "soil", "topple"] },
-  { conditionId: "potato-aphid", keywords: ["curl", "mosaic", "aphid", "underside"] },
+  { conditionId: "potato-late-blight", keywords: ["fog", "white mold", "rot", "smell", "black", "wet", "late blight"] },
+  { conditionId: "potato-early-blight", keywords: ["ring", "target", "concentric", "bullseye", "early blight"] },
+  { conditionId: "potato-black-scurf", keywords: ["scurf", "crust", "tuber", "skin", "canker", "rhizoctonia"] },
+  { conditionId: "potato-cutworm", keywords: ["cut", "night", "soil", "topple", "cutworm"] },
+  { conditionId: "potato-aphid", keywords: ["curl", "mosaic", "aphid", "underside", "viral"] },
 ];
 
 export function runOfflineTriage(params: {
@@ -32,21 +37,16 @@ export function runOfflineTriage(params: {
   const lowerNotes = notes.toLowerCase();
   const weatherJoined = weatherTags.join(" ").toLowerCase();
 
-  const scored: Array<{ condition: CropCondition; score: number; matched: string[] }> =
+  const scored: Array<{ condition: CropCondition; score: number }> =
     cropConditions.map((condition) => {
       let score = 0;
-      const matched: string[] = [];
 
-      // Direct symptom selection match
       for (const sId of selectedSymptoms) {
         if (condition.symptomIds.includes(sId)) {
           score += 55;
-          const opt = SYMPTOM_OPTIONS.find((o) => o.id === sId);
-          if (opt) matched.push(opt.label);
         }
       }
 
-      // Weather trigger match
       const triggerLower = condition.seasonTrigger.toLowerCase();
       if (
         (weatherJoined.includes("fog") || weatherJoined.includes("dew")) &&
@@ -73,25 +73,31 @@ export function runOfflineTriage(params: {
         score += 12;
       }
 
-      // Keyword match in notes
       const boostEntry = KEYWORD_BOOSTS.find((b) => b.conditionId === condition.id);
       if (boostEntry && lowerNotes.trim().length > 0) {
         for (const kw of boostEntry.keywords) {
           if (lowerNotes.includes(kw)) {
-            score += 15;
+            score += 20;
           }
+        }
+        // Check name/localHint tokens too
+        const nameTokens = `${condition.name} ${condition.localHint}`
+          .toLowerCase()
+          .split(/\W+/)
+          .filter((t) => t.length >= 4);
+        for (const tok of nameTokens) {
+          if (lowerNotes.includes(tok)) score += 12;
         }
       }
 
-      // Mild severity tie-breaker for high-urgency conditions
-      if (condition.severity === "high") score += 2;
+      if (condition.severity === "high") score += 1;
 
-      return { condition, score, matched };
+      return { condition, score };
     });
 
   scored.sort((a, b) => b.score - a.score);
   const top = scored[0];
-  const confidenceScore = Math.min(94, Math.max(42, top.score));
+  const confidenceScore = Math.min(94, Math.max(38, top.score));
   const confidence: DiagnosisResult["confidence"] =
     top.score >= 55 ? "High" : top.score >= 25 ? "Medium" : "Needs Field Check";
 
@@ -104,9 +110,13 @@ export function runOfflineTriage(params: {
     reasoningParts.push(
       `Matched your reported symptoms (${selectedLabels.join("; ")}) against the offline ICAR/BAU Sabour Bihar agronomy matrix.`
     );
+  } else if (notes.trim().length > 0) {
+    reasoningParts.push(
+      `Matched your field note keywords against the offline ICAR/BAU Sabour Bihar agronomy matrix.`
+    );
   } else {
     reasoningParts.push(
-      `No symptom chip was tapped, so this highlights the highest-risk Bihar threat for ${plot.crop.toUpperCase()} under your selected field conditions.`
+      `No symptom chip or field note was entered, so offline triage shows the top seasonal Bihar risk for ${plot.crop.toUpperCase()}. Tap matching symptoms on Step 2 to narrow it down.`
     );
   }
   if (weatherTags.length > 0) {

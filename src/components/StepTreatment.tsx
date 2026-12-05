@@ -55,6 +55,11 @@ const CATEGORY_STYLE: Record<
     bg: "bg-red-100",
     text: "text-red-900",
   },
+  healthy: {
+    label: "Healthy / No Chemical Needed",
+    bg: "bg-emerald-100",
+    text: "text-emerald-900",
+  },
 };
 
 export function StepTreatment({
@@ -222,49 +227,61 @@ export function StepTreatment({
         </p>
 
         {/* Big Numeric Grid */}
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <div className="rounded-xl bg-[#12372A] p-3 text-white">
-            <p className="text-[11px] font-medium text-emerald-200">
-              Mix Per {plot.tankSizeLiters}L Tank
+        {cond.dosePerAcreValue <= 0 ? (
+          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-950">
+            <p className="text-sm font-extrabold">
+              No Foliar Chemical Spray Needed
             </p>
-            <p className="mt-0.5 text-2xl font-extrabold">
-              {formatNum(plan.dosePerTank, 1)}{" "}
-              <span className="text-sm font-semibold">{plan.doseUnit}</span>
+            <p className="mt-1 text-xs leading-snug text-emerald-900">
+              Follow the cultural / IPM / seed-stage steps above. Do not spend
+              money spraying pesticides on standing foliage for this condition.
             </p>
           </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl bg-[#12372A] p-3 text-white">
+              <p className="text-[11px] font-medium text-emerald-200">
+                Mix Per {plot.tankSizeLiters}L Tank
+              </p>
+              <p className="mt-0.5 text-2xl font-extrabold">
+                {formatNum(plan.dosePerTank, 1)}{" "}
+                <span className="text-sm font-semibold">{plan.doseUnit}</span>
+              </p>
+            </div>
 
-          <div className="rounded-xl bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-200">
-            <p className="text-[11px] font-semibold text-amber-800">
-              Total Product to Buy
-            </p>
-            <p className="mt-0.5 text-2xl font-extrabold">
-              {formatNum(plan.totalDoseNeeded, 1)}{" "}
-              <span className="text-sm font-semibold">{plan.doseUnit}</span>
-            </p>
-          </div>
+            <div className="rounded-xl bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-200">
+              <p className="text-[11px] font-semibold text-amber-800">
+                Total Product to Buy
+              </p>
+              <p className="mt-0.5 text-2xl font-extrabold">
+                {formatNum(plan.totalDoseNeeded, 1)}{" "}
+                <span className="text-sm font-semibold">{plan.doseUnit}</span>
+              </p>
+            </div>
 
-          <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
-            <p className="text-[11px] font-semibold text-slate-600">
-              Sprayer Tanks Needed
-            </p>
-            <p className="mt-0.5 text-base font-bold text-slate-900">
-              {formatNum(plan.tanksNeeded, 1)} tanks{" "}
-              <span className="text-xs font-normal text-slate-600">
-                ({formatNum(plan.waterNeededLiters, 0)}L water)
-              </span>
-            </p>
-          </div>
+            <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+              <p className="text-[11px] font-semibold text-slate-600">
+                Sprayer Tanks Needed
+              </p>
+              <p className="mt-0.5 text-base font-bold text-slate-900">
+                {formatNum(plan.tanksNeeded, 1)} tanks{" "}
+                <span className="text-xs font-normal text-slate-600">
+                  ({formatNum(plan.waterNeededLiters, 0)}L water)
+                </span>
+              </p>
+            </div>
 
-          <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
-            <p className="text-[11px] font-semibold text-slate-600">
-              Est. Fair Plot Cost
-            </p>
-            <p className="mt-0.5 text-base font-bold text-slate-900">
-              ₹{plan.estimatedCostRangeINR[0]} – ₹
-              {plan.estimatedCostRangeINR[1]}
-            </p>
+            <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+              <p className="text-[11px] font-semibold text-slate-600">
+                Est. Fair Plot Cost
+              </p>
+              <p className="mt-0.5 text-base font-bold text-slate-900">
+                ₹{plan.estimatedCostRangeINR[0]} – ₹
+                {plan.estimatedCostRangeINR[1]}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Generic Molecule & Anti-Dealer-Upsell Box */}
         <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">

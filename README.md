@@ -22,7 +22,7 @@ Smallholder farmers in Bihar face three interconnected bottlenecks during the **
 
 * **Bihar Regional Land & Katha Calculator:** Auto-configures local *Katha* square-footage presets across Bihar's 4 agro-climatic zones (Patna/Magadh, Bhagalpur/BAU Sabour Belt, Tirhut/Champaran, Mithila/Kosi), supports `Katha`, `Bigha`, `Decimal`, and `Acre`, and converts ICAR/BAU Sabour per-acre label dosages into exact **grams/ml per knapsack tank (`12L–20L`)** and **exact total product to buy** (preventing dealer upselling).
 * **Hybrid AI + 0-kbps Offline Triage Engine:**
-  * **Online Mode:** Compresses smartphone leaf photos **client-side to <95 KB JPEG** via HTML5 Canvas and sends them with district/weather context to **Google Gemini (`gemini-2.5-flash`)** via a secure Vercel serverless endpoint (`/api/diagnose`). Gemini returns structured differential reasoning grounded in verified ICAR/BAU Sabour recommendations (preventing hallucinated chemical doses).
+  * **Online Mode:** Compresses smartphone leaf photos **client-side to <95 KB JPEG** via HTML5 Canvas and sends them with district/weather context to **Google Gemini (`gemini-3.5-flash`)** via a secure Vercel serverless endpoint (`/api/diagnose`). Gemini returns structured differential reasoning grounded in verified ICAR/BAU Sabour recommendations (preventing hallucinated chemical doses).
   * **Offline Mode (`0 kbps`):** Uses a Service Worker (`sw.js`) + bundled Bihar Agronomy Knowledge Base (`17` major Bihar conditions including Bacterial, Fungal, Insect, and Nutrient lookalikes) + visual symptom chips. Includes an **Offline Photo Queue** (`localStorage`) so photos captured without signal can be synced to Gemini AI later, plus a one-click **"Test Offline Mode"** toggle in the header.
 * **IPM-First & Anti-Misdiagnosis Guardrails:** Prioritizes free cultural/IPM steps (draining water for BPH, pheromone traps / sand-lime whorl control for Maize Fall Armyworm) before recommending generic active ingredients, WHO/CIB toxicity color badges, and Pre-Harvest Interval (PHI) warnings.
 
@@ -42,7 +42,7 @@ Smallholder farmers in Bihar face three interconnected bottlenecks during the **
 Create `.env` (or set in Vercel Project Settings):
 ```bash
 GEMINI_API_KEY=your_google_ai_studio_api_key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash
 ```
 
 ### Run Locally

@@ -23,6 +23,30 @@ interface ApiResponse {
   setHeader: (name: string, value: string) => void;
 }
 
+async function callGeminiModel(params: {
+  apiKey: string;
+  model: string;
+  systemInstruction: string;
+  parts: Array<Record<string, unknown>>;
+}) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    params.model
+  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: params.systemInstruction }] },
+      contents: [{ role: "user", parts: params.parts }],
+      generationConfig: {
+        temperature: 0.15,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -52,43 +76,68 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const candidates = Array.isArray(body.candidateConditions)
     ? body.candidateConditions
     : [];
+  const hasImage = Boolean(body.imageBase64 && body.imageBase64.length > 20);
 
-  const systemInstruction = `You are an expert Bihar agricultural plant pathologist & entomologist aligned with ICAR and Bihar Agricultural University (BAU, Sabour) recommendations.
-Your goal is to help a smallholder farmer in Bihar avoid misdiagnosis and unnecessary pesticide spraying.
-Be concise, clear, and practical in plain English.
-Always distinguish carefully between Fungal, Bacterial, Insect Pest, and Nutrient Deficiency (for instance, do not confuse Paddy Bacterial Leaf Blight or Zinc Khaira with a fungal blast).`;
+  const systemInstruction = `You are a senior Bihar agricultural plant pathologist & entomologist aligned with ICAR and Bihar Agricultural University (BAU, Sabour).
+Your highest priority is DIAGNOSTIC SPECIFICITY and ACCURACY so smallholder farmers never spray the wrong chemical.
+Rules:
+1. If an image is provided, inspect the visual lesion shape, color, margin, powdery/ooze texture, insect/larva/frass presence, or healthy green tissue FIRST.
+2. NEVER give vague/generic names like "Leaf Spot", "Fungal Infection", or "Crop Disease". Always name the EXACT pathogen, pest, nutrient deficiency, or healthy state (including scientific name).
+3. Only set "matchedConditionId" to a candidate ID if the evidence genuinely matches that exact condition. NEVER force-fit an unrelated preset! If the image/report shows a different specific condition (e.g., False Smut, Powdery Mildew, Downy Mildew, Mosaic Virus, Potassium Deficiency, Sunscald, or a Healthy Leaf), set "matchedConditionId": "custom" and fill "customCondition" completely with ICAR-aligned dosage and IPM details.
+4. If the leaf in the photo looks healthy or shows a different crop than selected, explicitly state that and recommend 0 chemical spray.`;
 
-  const promptText = `Analyze this Bihar field report and return ONLY valid JSON matching the schema below.
+  const promptText = `Analyze this Bihar crop report and return ONLY valid JSON.
 
 Field Context:
-- Crop: ${crop}
+- Selected Crop: ${crop}
 - District / Zone: ${district}, ${regionName}
+- Photo Attached: ${hasImage ? "YES (inspect image carefully!)" : "NO"}
 - Farmer-selected symptom chips: ${symptoms.length ? symptoms.join("; ") : "None selected"}
 - Weather / Field factors: ${weather.length ? weather.join("; ") : "None specified"}
 - Farmer notes: ${notes || "None"}
 
-Candidate verified Bihar conditions for ${crop}:
+Verified Bihar Reference Conditions for ${crop} (use ID ONLY on an exact match; otherwise use "custom"):
 ${candidates.map((c) => `- id: "${c.id}" | ${c.name} (${c.category}, local: ${c.localHint})`).join("\n")}
 
 Return JSON with this exact shape:
 {
-  "matchedConditionId": "one exact id from the candidate list above that best fits the photo/symptoms",
+  "matchedConditionId": "exact candidate id from list above OR \"custom\"",
   "confidence": "High" | "Medium" | "Needs Field Check",
-  "confidenceScore": number between 45 and 98,
-  "reasoning": "2-3 concise English sentences explaining what you see in the photo/symptoms and why it matches this condition in Bihar",
-  "differentialNote": "1-2 sentences warning what lookalike NOT to confuse this with (e.g., bacterial vs fungal vs nutrient)",
-  "customAdvice": ["2-3 short, practical next steps specific to the farmer's note, weather, and district"],
+  "confidenceScore": number (45 to 98),
+  "reasoning": "2-3 specific English sentences describing the exact visual/symptom evidence observed and why it confirms this diagnosis in Bihar",
+  "differentialNote": "1-2 sentences warning what lookalike NOT to confuse this with (e.g. Bacterial vs Fungal vs Nutrient vs Healthy)",
+  "customAdvice": ["2-3 specific actionable steps tailored to ${district} and the reported symptoms/photo"],
   "alternatives": [
     {
-      "name": "Secondary possibility name",
-      "category": "fungal" | "bacterial" | "insect" | "nutrient" | "viral",
-      "reason": "1 short sentence on how to rule it in or out in the field"
+      "name": "Specific secondary possibility (exact name)",
+      "category": "fungal" | "bacterial" | "insect" | "nutrient" | "viral" | "healthy",
+      "reason": "1 concise sentence on how to distinguish it in the field"
     }
-  ]
+  ],
+  "customCondition": {
+    "name": "Only required when matchedConditionId is \"custom\" — exact specific name (e.g. Rice False Smut, Healthy Paddy Leaf, Potassium Deficiency)",
+    "localHint": "Hindi/Bihar local name",
+    "scientificName": "Exact scientific name or Abiotic / Healthy",
+    "category": "fungal" | "bacterial" | "insect" | "nutrient" | "viral" | "healthy",
+    "severity": "high" | "moderate" | "low",
+    "visualChecklist": ["2 concrete visual signs to confirm in the field"],
+    "ipmFirstSteps": ["2-3 cultural/IPM non-chemical steps first"],
+    "activeIngredient": "Generic ICAR-recommended molecule (or 'No chemical spray needed' if healthy/cultural)",
+    "formulationExample": "Generic formulation strength",
+    "dosePerAcreValue": number (0 if no spray needed, otherwise standard ICAR ml or g per acre),
+    "doseUnit": "ml" | "g",
+    "waterLitersPerAcre": 200,
+    "sprayIntervalDays": "Clear spray timing/threshold instruction",
+    "estimatedCostPerAcreINR": [minINR, maxINR],
+    "toxicityClass": "None (Cultural/Bio)" | "Green (Slightly Toxic - Class IV)" | "Blue (Moderately Toxic - Class III)" | "Yellow (Highly Toxic - Class II)",
+    "preHarvestIntervalDays": number,
+    "safetyWarnings": ["1-2 practical safety notes"],
+    "dealerCheckNote": "Short tip to prevent agro-dealer upselling"
+  }
 }`;
 
   const parts: Array<Record<string, unknown>> = [{ text: promptText }];
-  if (body.imageBase64 && body.imageBase64.length > 20) {
+  if (hasImage && body.imageBase64) {
     parts.push({
       inlineData: {
         mimeType: "image/jpeg",
@@ -97,49 +146,45 @@ Return JSON with this exact shape:
     });
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const primaryModel = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+  const fallbackModels = [primaryModel, "gemini-3.5-flash-lite", "gemini-flash-latest"].filter(
+    (v, i, a) => a.indexOf(v) === i
+  );
 
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
+  let lastError = "Failed to reach Gemini API";
 
-    if (!response.ok) {
-      const errText = await response.text();
-      res.status(502).json({
-        fallback: true,
-        error: `Gemini API error (${response.status}): ${errText.slice(0, 200)}`,
+  for (const model of fallbackModels) {
+    try {
+      const response = await callGeminiModel({
+        apiKey,
+        model,
+        systemInstruction,
+        parts,
       });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        lastError = `Gemini (${model}) error ${response.status}: ${errText.slice(0, 220)}`;
+        continue;
+      }
+
+      const payload = (await response.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+
+      const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      const parsed = JSON.parse(rawText);
+      res.status(200).json({ ok: true, modelUsed: model, result: parsed });
       return;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Gemini request failed";
     }
-
-    const payload = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const rawText =
-      payload.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(rawText);
-
-    res.status(200).json({ ok: true, result: parsed });
-  } catch (err) {
-    res.status(500).json({
-      fallback: true,
-      error: err instanceof Error ? err.message : "Failed to reach Gemini API",
-    });
   }
+
+  res.status(502).json({
+    fallback: true,
+    error: lastError,
+  });
 }

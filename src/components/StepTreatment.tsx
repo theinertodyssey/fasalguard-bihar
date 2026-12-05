@@ -1,0 +1,397 @@
+import { useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  ClipboardCopy,
+  Droplets,
+  Leaf,
+  Printer,
+  RotateCcw,
+  Save,
+  ShieldAlert,
+  Sparkles,
+  WifiOff,
+  Store,
+} from "lucide-react";
+import { CROPS } from "../data/cropKnowledge";
+import { DiagnosisResult, PlotContext } from "../types";
+import { calculateDosagePlan, formatNum } from "../utils/dosage";
+
+interface StepTreatmentProps {
+  plot: PlotContext;
+  diagnosis: DiagnosisResult;
+  onSaveLog: () => void;
+  isSaved: boolean;
+  onStartOver: () => void;
+  onAdjustPlot: () => void;
+}
+
+const CATEGORY_STYLE: Record<
+  string,
+  { label: string; bg: string; text: string }
+> = {
+  fungal: {
+    label: "Fungal Disease",
+    bg: "bg-purple-100",
+    text: "text-purple-900",
+  },
+  bacterial: {
+    label: "Bacterial Disease",
+    bg: "bg-rose-100",
+    text: "text-rose-900",
+  },
+  insect: {
+    label: "Insect Pest",
+    bg: "bg-amber-100",
+    text: "text-amber-950",
+  },
+  nutrient: {
+    label: "Nutrient Deficiency",
+    bg: "bg-teal-100",
+    text: "text-teal-900",
+  },
+  viral: {
+    label: "Viral Risk",
+    bg: "bg-red-100",
+    text: "text-red-900",
+  },
+};
+
+export function StepTreatment({
+  plot,
+  diagnosis,
+  onSaveLog,
+  isSaved,
+  onStartOver,
+  onAdjustPlot,
+}: StepTreatmentProps) {
+  const [copied, setCopied] = useState(false);
+
+  const cond = diagnosis.primaryCondition;
+  const plan = calculateDosagePlan(plot, cond);
+  const cropName = CROPS.find((c) => c.id === plot.crop)?.name || plot.crop;
+  const catStyle = CATEGORY_STYLE[cond.category] || CATEGORY_STYLE.fungal;
+
+  const isYellowToxic = cond.toxicityClass.includes("Yellow");
+  const isNoChemical = cond.toxicityClass.includes("None");
+
+  const shareText = [
+    `FASALGUARD BIHAR — CROP ADVISORY`,
+    `Crop: ${cropName} | District: ${plot.district}`,
+    `Plot: ${plot.landSize} ${plot.landUnit} (${formatNum(plan.acres, 3)} Acres) | Tank: ${plot.tankSizeLiters}L`,
+    `Diagnosis: ${cond.name} [${catStyle.label}]`,
+    `Recommended Generic Molecule: ${cond.activeIngredient}`,
+    `Dose Per ${plot.tankSizeLiters}L Tank: ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit}`,
+    `Total Tanks Needed: ${formatNum(plan.tanksNeeded, 1)} (${formatNum(plan.waterNeededLiters, 0)}L water)`,
+    `Total Quantity to Buy: ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit}`,
+    `Estimated Fair Cost: Rs ${plan.estimatedCostRangeINR[0]} - Rs ${plan.estimatedCostRangeINR[1]}`,
+    `Pre-Harvest Wait (PHI): ${cond.preHarvestIntervalDays} days`,
+    `Dealer Note: ${cond.dealerCheckNote}`,
+  ].join("\n");
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Primary Diagnosis Card */}
+      <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              diagnosis.source === "gemini-ai"
+                ? "bg-emerald-100 text-emerald-900"
+                : "bg-amber-100 text-amber-950"
+            }`}
+          >
+            {diagnosis.source === "gemini-ai" ? (
+              <>
+                <Sparkles className="h-3 w-3" /> Gemini AI Verified
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3 w-3" /> Offline Local Engine
+              </>
+            )}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${catStyle.bg} ${catStyle.text}`}
+            >
+              {catStyle.label}
+            </span>
+            <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+              {diagnosis.confidence} ({diagnosis.confidenceScore}%)
+            </span>
+          </div>
+        </div>
+
+        <h2 className="mt-3 text-lg font-extrabold leading-snug text-slate-900">
+          {cond.name}
+        </h2>
+        <p className="text-xs font-medium text-slate-500">
+          Local Name: {cond.localHint} · <em>{cond.scientificName}</em>
+        </p>
+
+        <p className="mt-2.5 text-xs leading-relaxed text-slate-700">
+          {diagnosis.aiReasoning}
+        </p>
+
+        {/* Anti-Misdiagnosis Warning */}
+        <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-950">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+          <div>
+            <p className="font-bold">Why Not Another Problem?</p>
+            <p className="mt-0.5 leading-snug">{diagnosis.differentialNote}</p>
+          </div>
+        </div>
+
+        {/* Field Confirmation Checklist */}
+        <div className="mt-3 rounded-xl bg-stone-50 p-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+            Confirm Before Spraying
+          </p>
+          <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
+            {cond.visualChecklist.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Step A: Free / Cultural IPM First */}
+      <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Leaf className="h-4 w-4 text-emerald-800" />
+          <h3 className="text-sm font-bold text-emerald-950">
+            Step 1: Low-Cost / Non-Chemical Field Actions First
+          </h3>
+        </div>
+        <ul className="mt-2 space-y-1.5 text-xs text-emerald-950">
+          {cond.ipmFirstSteps.map((step) => (
+            <li key={step} className="flex items-start gap-2">
+              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+              <span>{step}</span>
+            </li>
+          ))}
+          {diagnosis.customAdvice?.map((tip) => (
+            <li key={tip} className="flex items-start gap-2 font-medium">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+              <span>{tip}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Step B: Exact Katha & Tank Calculator */}
+      <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Droplets className="h-4 w-4 text-emerald-700" />
+            <h3 className="text-sm font-bold text-slate-900">
+              Step 2: Exact {plot.landUnit.toUpperCase()} &amp; Tank Dosage Plan
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onAdjustPlot}
+            className="text-xs font-semibold text-emerald-800 hover:underline no-print"
+          >
+            Adjust plot
+          </button>
+        </div>
+
+        <p className="mt-1 text-xs text-slate-600">
+          For{" "}
+          <strong>
+            {plot.landSize} {plot.landUnit}
+          </strong>{" "}
+          in <strong>{plot.district}</strong> ({formatNum(plan.acres, 3)} acres
+          · {plot.tankSizeLiters}L tank):
+        </p>
+
+        {/* Big Numeric Grid */}
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl bg-[#12372A] p-3 text-white">
+            <p className="text-[11px] font-medium text-emerald-200">
+              Mix Per {plot.tankSizeLiters}L Tank
+            </p>
+            <p className="mt-0.5 text-2xl font-extrabold">
+              {formatNum(plan.dosePerTank, 1)}{" "}
+              <span className="text-sm font-semibold">{plan.doseUnit}</span>
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-200">
+            <p className="text-[11px] font-semibold text-amber-800">
+              Total Product to Buy
+            </p>
+            <p className="mt-0.5 text-2xl font-extrabold">
+              {formatNum(plan.totalDoseNeeded, 1)}{" "}
+              <span className="text-sm font-semibold">{plan.doseUnit}</span>
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+            <p className="text-[11px] font-semibold text-slate-600">
+              Sprayer Tanks Needed
+            </p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">
+              {formatNum(plan.tanksNeeded, 1)} tanks{" "}
+              <span className="text-xs font-normal text-slate-600">
+                ({formatNum(plan.waterNeededLiters, 0)}L water)
+              </span>
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+            <p className="text-[11px] font-semibold text-slate-600">
+              Est. Fair Plot Cost
+            </p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">
+              ₹{plan.estimatedCostRangeINR[0]} – ₹
+              {plan.estimatedCostRangeINR[1]}
+            </p>
+          </div>
+        </div>
+
+        {/* Generic Molecule & Anti-Dealer-Upsell Box */}
+        <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            ICAR / BAU Recommended Active Ingredient
+          </p>
+          <p className="mt-0.5 text-sm font-bold text-slate-900">
+            {cond.activeIngredient}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {cond.formulationExample} · Label rate: {cond.dosePerAcreValue}{" "}
+            {cond.doseUnit}/acre
+          </p>
+
+          <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-white p-2.5 text-xs text-slate-800 ring-1 ring-stone-200">
+            <Store className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <span className="font-bold">At the Agro-Dealer Shop: </span>
+              {cond.dealerCheckNote}
+            </div>
+          </div>
+        </div>
+
+        {/* Toxicity & PHI Safety */}
+        <div
+          className={`mt-3 rounded-xl border p-3 text-xs ${
+            isYellowToxic
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : isNoChemical
+              ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+              : "border-sky-200 bg-sky-50 text-sky-950"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Toxicity: {cond.toxicityClass}
+            </span>
+            <span>
+              Wait Before Harvest (PHI):{" "}
+              {cond.preHarvestIntervalDays === 0
+                ? "None"
+                : `${cond.preHarvestIntervalDays} days`}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] opacity-90">
+            {cond.sprayIntervalDays}
+          </p>
+          <ul className="mt-1.5 space-y-1 text-[11px]">
+            {cond.safetyWarnings.map((w) => (
+              <li key={w}>• {w}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Secondary / Differential Possibilities */}
+      {diagnosis.alternatives.length > 0 && (
+        <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+            Other Possibilities Checked
+          </h3>
+          <div className="mt-2 space-y-2">
+            {diagnosis.alternatives.map((alt) => (
+              <div
+                key={alt.name}
+                className="rounded-xl bg-stone-50 p-2.5 text-xs text-slate-700"
+              >
+                <span className="font-bold text-slate-900">{alt.name}</span>:{" "}
+                {alt.reason}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Utility Actions */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 no-print">
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-800 hover:bg-stone-50"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-700" /> Copied!
+            </>
+          ) : (
+            <>
+              <ClipboardCopy className="h-3.5 w-3.5" /> Copy Card
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onSaveLog}
+          disabled={isSaved}
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-700 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60"
+        >
+          {isSaved ? (
+            <>
+              <Check className="h-3.5 w-3.5" /> Saved
+            </>
+          ) : (
+            <>
+              <Save className="h-3.5 w-3.5" /> Save Log
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-800 hover:bg-stone-50"
+        >
+          <Printer className="h-3.5 w-3.5" /> Print
+        </button>
+
+        <button
+          type="button"
+          onClick={onStartOver}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-[#12372A] px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-900"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> New Check
+        </button>
+      </div>
+    </div>
+  );
+}

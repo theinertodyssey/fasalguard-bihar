@@ -33,16 +33,21 @@ async function callGeminiModel(params: {
     params.model
   )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
 
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.15,
+    responseMimeType: "application/json",
+  };
+  if (params.model.includes("3.5-flash") && !params.model.includes("lite")) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: params.systemInstruction }] },
       contents: [{ role: "user", parts: params.parts }],
-      generationConfig: {
-        temperature: 0.15,
-        responseMimeType: "application/json",
-      },
+      generationConfig,
     }),
   });
 }

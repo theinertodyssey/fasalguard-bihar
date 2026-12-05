@@ -111,7 +111,7 @@ export function App() {
       .filter((x): x is string => Boolean(x));
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
+    const timer = setTimeout(() => controller.abort(), 35000);
 
     try {
       const resp = await fetch("/api/diagnose", {

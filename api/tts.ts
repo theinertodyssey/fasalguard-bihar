@@ -13,10 +13,6 @@ interface ApiResponse {
   send: (body: Buffer) => void;
 }
 
-/**
- * Downsamples 24 kHz 16-bit mono PCM -> 12 kHz 16-bit mono PCM (2:1)
- * to keep Vercel serverless WAV responses compact (<1.5 MB) and fast on 2G/3G.
- */
 function downsample24kTo12k(pcm24k: Buffer): Buffer {
   const sampleCount = Math.floor(pcm24k.length / 2);
   const outSamples = Math.floor(sampleCount / 2);
@@ -24,13 +20,17 @@ function downsample24kTo12k(pcm24k: Buffer): Buffer {
   for (let i = 0; i < outSamples; i++) {
     const s0 = pcm24k.readInt16LE(i * 4);
     const s1 = pcm24k.readInt16LE(i * 4 + 2);
-    const avg = Math.round((s0 + s1) / 2);
-    out.writeInt16LE(avg, i * 2);
+    out.writeInt16LE(Math.round((s0 + s1) / 2), i * 2);
   }
   return out;
 }
 
-function pcmToWavBuffer(pcm: Buffer, sampleRate = 12000, channels = 1, bitsPerSample = 16): Buffer {
+function pcmToWavBuffer(
+  pcm: Buffer,
+  sampleRate = 12000,
+  channels = 1,
+  bitsPerSample = 16
+): Buffer {
   const byteRate = (sampleRate * channels * bitsPerSample) / 8;
   const blockAlign = (channels * bitsPerSample) / 8;
   const header = Buffer.alloc(44);
@@ -73,7 +73,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   const voiceName = req.body?.voiceName || "Kore";
-  const models = ["gemini-2.5-flash-preview-tts"];
+  const models = [
+    "gemini-3.8-flash-tts",
+    "gemini-2.5-flash-preview-tts",
+    "gemini-3.8-flash-lite-tts",
+  ];
+  let lastError = "TTS synthesis failed";
 
   for (const model of models) {
     try {
@@ -82,7 +87,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
+      const timer = setTimeout(() => controller.abort(), 14000);
       const resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -90,11 +95,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         body: JSON.stringify({
           contents: [
             {
-              parts: [
-                {
-                  text: `Read aloud clearly in a calm, warm Indian English tone: ${text}`,
-                },
-              ],
+              parts: [{ text }],
             },
           ],
           generationConfig: {
@@ -109,7 +110,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
       clearTimeout(timer);
 
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        lastError = `${model} (${resp.status}): ${errBody.slice(0, 140)}`;
+        continue;
+      }
 
       const payload = (await resp.json()) as {
         candidates?: Array<{
@@ -122,19 +127,27 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       };
 
       const inline = payload.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) continue;
+      if (!inline?.data) {
+        lastError = `${model}: empty audio payload`;
+        continue;
+      }
 
-      const pcm24k = Buffer.from(inline.data, "base64");
-      const pcm12k = downsample24kTo12k(pcm24k);
-      const wav = pcmToWavBuffer(pcm12k, 12000, 1, 16);
+      const rawBuf = Buffer.from(inline.data, "base64");
+      const mime = (inline.mimeType || "").toLowerCase();
+      const isAlreadyWav =
+        mime.includes("wav") || rawBuf.subarray(0, 4).toString("ascii") === "RIFF";
+
+      const wav = isAlreadyWav
+        ? rawBuf
+        : pcmToWavBuffer(downsample24kTo12k(rawBuf), 12000, 1, 16);
 
       res.setHeader("Content-Type", "audio/wav");
       res.status(200).send(wav);
       return;
-    } catch {
-      // try fallback model
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "TTS request error";
     }
   }
 
-  res.status(502).json({ error: "TTS synthesis failed" });
+  res.status(502).json({ error: lastError });
 }

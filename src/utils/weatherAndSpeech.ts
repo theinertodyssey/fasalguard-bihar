@@ -280,7 +280,7 @@ export async function speakText(
     const chunks = splitIntoTtsChunks(text, 280);
     const controller = new AbortController();
     activeAbort = controller;
-    const timer = setTimeout(() => controller.abort(), 16000);
+    const timer = setTimeout(() => controller.abort(), 24000);
 
     try {
       options?.onLoading?.();

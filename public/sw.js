@@ -1,4 +1,4 @@
-const CACHE_NAME = "fasalguard-bihar-v7";
+const CACHE_NAME = "fasalguard-bihar-v8";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -34,27 +34,40 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Never cache API calls; let them fail fast so the offline engine runs
-  if (url.pathname.startsWith("/api/")) {
+  if (url.pathname.startsWith("/api/") || request.method !== "GET") {
     return;
   }
 
-  if (request.method !== "GET") {
-    return;
-  }
-
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
+  // Network-first for HTML navigation so redeployments never serve stale bundle hashes
+  if (
+    request.mode === "navigate" ||
+    url.pathname === "/" ||
+    url.pathname === "/index.html"
+  ) {
+    event.respondWith(
+      fetch(request)
         .then((response) => {
-          if (response && response.status === 200 && response.type === "basic") {
+          if (response && response.status === 200) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone));
           }
           return response;
         })
-        .catch(() => cached || caches.match("/index.html"));
+        .catch(() => caches.match("/index.html"))
+    );
+    return;
+  }
 
+  // Stale-while-revalidate / cache-first for static assets & images
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request).then((response) => {
+        if (response && response.status === 200 && response.type === "basic") {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      });
       return cached || networkFetch;
     })
   );

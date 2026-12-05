@@ -73,7 +73,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   const voiceName = req.body?.voiceName || "Kore";
-  const models = ["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-tts"];
+  const models = ["gemini-2.5-flash-preview-tts"];
 
   for (const model of models) {
     try {
@@ -81,9 +81,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
       const resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [
             {
@@ -104,6 +107,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           },
         }),
       });
+      clearTimeout(timer);
 
       if (!resp.ok) continue;
 

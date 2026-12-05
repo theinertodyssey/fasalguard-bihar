@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -12,10 +12,23 @@ import {
   Sparkles,
   WifiOff,
   Store,
+  Volume2,
+  VolumeX,
+  Hand,
+  Sun,
+  Bug,
+  Scissors,
+  FlaskConical,
+  ShieldCheck,
 } from "lucide-react";
 import { CROPS } from "../data/cropKnowledge";
 import { DiagnosisResult, PlotContext } from "../types";
 import { calculateDosagePlan, formatNum } from "../utils/dosage";
+import {
+  isSpeechSupported,
+  speakText,
+  stopSpeaking,
+} from "../utils/weatherAndSpeech";
 
 interface StepTreatmentProps {
   plot: PlotContext;
@@ -62,6 +75,20 @@ const CATEGORY_STYLE: Record<
   },
 };
 
+function IpmActionIcon({ text }: { text: string }) {
+  const lower = text.toLowerCase();
+  if (lower.includes("drain") || lower.includes("water") || lower.includes("irrigat")) {
+    return <Droplets className="h-4 w-4 text-sky-700" />;
+  }
+  if (lower.includes("trap") || lower.includes("insect") || lower.includes("larva") || lower.includes("egg")) {
+    return <Bug className="h-4 w-4 text-amber-700" />;
+  }
+  if (lower.includes("remove") || lower.includes("pull") || lower.includes("clip") || lower.includes("uproot")) {
+    return <Scissors className="h-4 w-4 text-rose-700" />;
+  }
+  return <Leaf className="h-4 w-4 text-emerald-700" />;
+}
+
 export function StepTreatment({
   plot,
   diagnosis,
@@ -71,6 +98,7 @@ export function StepTreatment({
   onAdjustPlot,
 }: StepTreatmentProps) {
   const [copied, setCopied] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const cond = diagnosis.primaryCondition;
   const plan = calculateDosagePlan(plot, cond);
@@ -80,19 +108,56 @@ export function StepTreatment({
   const isYellowToxic = cond.toxicityClass.includes("Yellow");
   const isNoChemical = cond.toxicityClass.includes("None");
 
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  const speechSummary = [
+    `Diagnosis for ${cropName} in ${plot.district}: ${cond.name}.`,
+    diagnosis.aiReasoning,
+    `Warning: ${diagnosis.differentialNote}`,
+    `Step 1 non-chemical actions: ${cond.ipmFirstSteps.join(". ")}.`,
+    cond.dosePerAcreValue <= 0
+      ? "No foliar chemical spray is needed for this condition."
+      : `Step 2 dosage for your ${plot.landSize} ${plot.landUnit} plot: Ask the agro-dealer for ${cond.activeIngredient}. Mix ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit} per ${plot.tankSizeLiters} liter tank. You need ${formatNum(plan.tanksNeeded, 1)} tanks total, which is ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit} total product. Estimated fair cost is ${plan.estimatedCostRangeINR[0]} to ${plan.estimatedCostRangeINR[1]} rupees. Wait ${cond.preHarvestIntervalDays} days before harvesting.`,
+  ].join(" ");
+
+  const handleToggleSpeech = () => {
+    if (isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    speakText(
+      speechSummary,
+      () => setIsSpeaking(true),
+      () => setIsSpeaking(false)
+    );
+  };
+
   const shareText = [
     `FASALGUARD BIHAR — CROP ADVISORY`,
     `Crop: ${cropName} | District: ${plot.district}`,
     `Plot: ${plot.landSize} ${plot.landUnit} (${formatNum(plan.acres, 3)} Acres) | Tank: ${plot.tankSizeLiters}L`,
     `Diagnosis: ${cond.name} [${catStyle.label}]`,
     `Recommended Generic Molecule: ${cond.activeIngredient}`,
-    `Dose Per ${plot.tankSizeLiters}L Tank: ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit}`,
-    `Total Tanks Needed: ${formatNum(plan.tanksNeeded, 1)} (${formatNum(plan.waterNeededLiters, 0)}L water)`,
-    `Total Quantity to Buy: ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit}`,
+    cond.dosePerAcreValue > 0
+      ? `Dose Per ${plot.tankSizeLiters}L Tank: ${formatNum(plan.dosePerTank, 1)} ${plan.doseUnit}`
+      : `Spray Plan: No foliar chemical spray needed`,
+    cond.dosePerAcreValue > 0
+      ? `Total Tanks Needed: ${formatNum(plan.tanksNeeded, 1)} (${formatNum(plan.waterNeededLiters, 0)}L water)`
+      : "",
+    cond.dosePerAcreValue > 0
+      ? `Total Quantity to Buy: ${formatNum(plan.totalDoseNeeded, 1)} ${plan.doseUnit}`
+      : "",
     `Estimated Fair Cost: Rs ${plan.estimatedCostRangeINR[0]} - Rs ${plan.estimatedCostRangeINR[1]}`,
     `Pre-Harvest Wait (PHI): ${cond.preHarvestIntervalDays} days`,
     `Dealer Note: ${cond.dealerCheckNote}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const handleCopy = async () => {
     try {
@@ -100,7 +165,7 @@ export function StepTreatment({
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback ignored if clipboard blocked
+      // Clipboard blocked
     }
   };
 
@@ -139,12 +204,38 @@ export function StepTreatment({
           </div>
         </div>
 
-        <h2 className="mt-3 text-lg font-extrabold leading-snug text-slate-900">
-          {cond.name}
-        </h2>
-        <p className="text-xs font-medium text-slate-500">
-          Local Name: {cond.localHint} · <em>{cond.scientificName}</em>
-        </p>
+        <div className="mt-3 flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-extrabold leading-snug text-slate-900">
+              {cond.name}
+            </h2>
+            <p className="text-xs font-medium text-slate-500">
+              Local Name: {cond.localHint} · <em>{cond.scientificName}</em>
+            </p>
+          </div>
+
+          {isSpeechSupported() && (
+            <button
+              type="button"
+              onClick={handleToggleSpeech}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition no-print ${
+                isSpeaking
+                  ? "bg-amber-400 text-slate-950 shadow-sm"
+                  : "bg-[#12372A] text-white hover:bg-emerald-900"
+              }`}
+            >
+              {isSpeaking ? (
+                <>
+                  <VolumeX className="h-3.5 w-3.5" /> Stop Voice
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" /> Read Aloud
+                </>
+              )}
+            </button>
+          )}
+        </div>
 
         <p className="mt-2.5 text-xs leading-relaxed text-slate-700">
           {diagnosis.aiReasoning}
@@ -187,7 +278,7 @@ export function StepTreatment({
                   />
                   <p
                     className="truncate px-2 py-1 text-[10px] font-medium text-slate-700"
-                    title={sample.caption}
+                    title={`${sample.caption} (${sample.source})`}
                   >
                     {sample.caption}
                   </p>
@@ -222,25 +313,65 @@ export function StepTreatment({
         </div>
       </section>
 
-      {/* Step A: Free / Cultural IPM First */}
+      {/* Step A: Free / Cultural IPM First with Visual Graphics */}
       <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Leaf className="h-4 w-4 text-emerald-800" />
-          <h3 className="text-sm font-bold text-emerald-950">
-            Step 1: Low-Cost / Non-Chemical Field Actions First
-          </h3>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-700 text-white">
+              <Leaf className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-emerald-950">
+                Step 1: Low-Cost / Non-Chemical Field Actions First
+              </h3>
+              <p className="text-[11px] text-emerald-800">
+                Do these free field checks before spending cash on sprays
+              </p>
+            </div>
+          </div>
         </div>
-        <ul className="mt-2 space-y-1.5 text-xs text-emerald-950">
+
+        {/* Visual 3-Pillar IPM Strip */}
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="flex flex-col items-center rounded-xl bg-white p-2 text-center ring-1 ring-emerald-200">
+            <Droplets className="h-5 w-5 text-sky-600" />
+            <span className="mt-1 text-[10px] font-bold text-slate-800">
+              1. Water &amp; Drain
+            </span>
+          </div>
+          <div className="flex flex-col items-center rounded-xl bg-white p-2 text-center ring-1 ring-emerald-200">
+            <Scissors className="h-5 w-5 text-rose-600" />
+            <span className="mt-1 text-[10px] font-bold text-slate-800">
+              2. Rogue / Remove
+            </span>
+          </div>
+          <div className="flex flex-col items-center rounded-xl bg-white p-2 text-center ring-1 ring-emerald-200">
+            <Bug className="h-5 w-5 text-amber-600" />
+            <span className="mt-1 text-[10px] font-bold text-slate-800">
+              3. Trap / Balance
+            </span>
+          </div>
+        </div>
+
+        <ul className="mt-3 space-y-2 text-xs text-emerald-950">
           {cond.ipmFirstSteps.map((step) => (
-            <li key={step} className="flex items-start gap-2">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>{step}</span>
+            <li
+              key={step}
+              className="flex items-start gap-2.5 rounded-xl bg-white/85 p-2.5 ring-1 ring-emerald-200/70"
+            >
+              <div className="mt-0.5 shrink-0 rounded-md bg-emerald-100 p-1">
+                <IpmActionIcon text={step} />
+              </div>
+              <span className="leading-snug">{step}</span>
             </li>
           ))}
           {diagnosis.customAdvice?.map((tip) => (
-            <li key={tip} className="flex items-start gap-2 font-medium">
-              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-              <span>{tip}</span>
+            <li
+              key={tip}
+              className="flex items-start gap-2.5 rounded-xl bg-amber-50/90 p-2.5 font-medium ring-1 ring-amber-200"
+            >
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span className="leading-snug">{tip}</span>
             </li>
           ))}
         </ul>
@@ -330,24 +461,29 @@ export function StepTreatment({
           </div>
         )}
 
-        {/* Generic Molecule & Anti-Dealer-Upsell Box */}
+        {/* Generic Molecule & Visual Mixing + PPE Graphics */}
         <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                ICAR / BAU Recommended Active Ingredient
-              </p>
-              <p className="mt-0.5 text-sm font-bold text-slate-900">
-                {cond.activeIngredient}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {cond.formulationExample}
-                {cond.dosePerAcreValue > 0 &&
-                  ` · Label rate: ${cond.dosePerAcreValue} ${cond.doseUnit}/acre`}
-              </p>
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
+                <FlaskConical className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  ICAR / BAU Recommended Active Ingredient
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-slate-900">
+                  {cond.activeIngredient}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {cond.formulationExample}
+                  {cond.dosePerAcreValue > 0 &&
+                    ` · Label rate: ${cond.dosePerAcreValue} ${cond.doseUnit}/acre`}
+                </p>
+              </div>
             </div>
 
-            {/* Visual WHO Toxicity Triangle & Tank Mixing Graphic */}
+            {/* Visual WHO Toxicity Triangle */}
             <div className="flex shrink-0 flex-col items-center rounded-lg bg-white px-2.5 py-2 ring-1 ring-stone-200">
               <svg
                 width="36"
@@ -385,8 +521,8 @@ export function StepTreatment({
           {cond.dosePerAcreValue > 0 && (
             <div className="mt-2.5 flex items-center gap-3 rounded-lg bg-emerald-900/5 px-3 py-2 text-xs text-slate-800">
               <svg
-                width="34"
-                height="34"
+                width="36"
+                height="36"
                 viewBox="0 0 36 36"
                 className="shrink-0"
                 aria-label="Knapsack sprayer tank visual"
@@ -433,6 +569,19 @@ export function StepTreatment({
               </div>
             </div>
           )}
+
+          {/* PPE & Anti-Fraud Visual Strip */}
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+            <div className="flex items-center justify-center gap-1.5 rounded-lg bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 ring-1 ring-stone-200">
+              <Hand className="h-3.5 w-3.5 text-emerald-700" /> Gloves &amp; Mask
+            </div>
+            <div className="flex items-center justify-center gap-1.5 rounded-lg bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 ring-1 ring-stone-200">
+              <Sun className="h-3.5 w-3.5 text-amber-600" /> Spray Late PM
+            </div>
+            <div className="flex items-center justify-center gap-1.5 rounded-lg bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 ring-1 ring-stone-200">
+              <ShieldCheck className="h-3.5 w-3.5 text-sky-700" /> Generic Only
+            </div>
+          </div>
 
           <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-white p-2.5 text-xs text-slate-800 ring-1 ring-stone-200">
             <Store className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />

@@ -1,26 +1,42 @@
-import { ArrowRight, MapPin, Sprout, Ruler, Info } from "lucide-react";
-import { BIHAR_REGIONS } from "../data/biharRegions";
+import { useState } from "react";
+import {
+  ArrowRight,
+  MapPin,
+  Sprout,
+  Ruler,
+  Info,
+  LocateFixed,
+  Loader2,
+} from "lucide-react";
+import { BIHAR_REGIONS, findNearestBiharDistrict } from "../data/biharRegions";
 import { CROPS } from "../data/cropKnowledge";
 import { LandUnit, PlotContext } from "../types";
 import { formatNum, plotToSqFt, SQFT_PER_ACRE } from "../utils/dosage";
+import { BiharZoneMap } from "./BiharZoneMap";
 
 interface StepPlotContextProps {
   plot: PlotContext;
   onChange: (next: PlotContext) => void;
+  onDetectedCoords?: (coords: [number, number], district: string) => void;
   onNext: () => void;
 }
 
 export function StepPlotContext({
   plot,
   onChange,
+  onDetectedCoords,
   onNext,
 }: StepPlotContextProps) {
+  const [locating, setLocating] = useState(false);
+  const [geoStatus, setGeoStatus] = useState<string | null>(null);
+
   const activeRegion =
     BIHAR_REGIONS.find((r) => r.id === plot.regionId) || BIHAR_REGIONS[0];
 
   const sqFt = plotToSqFt(plot);
   const acres = sqFt / SQFT_PER_ACRE;
   const decimals = sqFt / 435.6;
+  const acreFillPct = Math.min(100, Math.max(6, Math.round(acres * 100)));
 
   const handleRegionChange = (regionId: string) => {
     const region =
@@ -31,6 +47,41 @@ export function StepPlotContext({
       district: region.districts[0],
       kathaSqFt: region.defaultKathaSqFt,
     });
+  };
+
+  const handleAutoDetectLocation = () => {
+    if (!("geolocation" in navigator)) {
+      setGeoStatus("GPS is not supported on this browser. Please select your district below.");
+      return;
+    }
+    setLocating(true);
+    setGeoStatus(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        const match = findNearestBiharDistrict(latitude, longitude);
+        onChange({
+          ...plot,
+          regionId: match.region.id,
+          district: match.district,
+          kathaSqFt: match.region.defaultKathaSqFt,
+        });
+        onDetectedCoords?.([latitude, longitude], match.district);
+        setGeoStatus(
+          `Detected nearest Bihar district: ${match.district} (${match.region.shortName}, ~${match.distanceKm} km from center).`
+        );
+        setLocating(false);
+      },
+      (err) => {
+        setGeoStatus(
+          err.code === 1
+            ? "Location permission denied — pick your district on the map or dropdown."
+            : "Could not lock GPS signal — please choose your Bihar district manually."
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+    );
   };
 
   return (
@@ -86,16 +137,44 @@ export function StepPlotContext({
         </div>
       </section>
 
-      {/* Bihar District & Local Katha Scale */}
+      {/* Bihar District, GPS Auto-Detect & 4-Zone Map */}
       <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-emerald-700" />
-          <h2 className="text-sm font-bold text-slate-900">
-            Bihar Region &amp; District
-          </h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-emerald-700" />
+            <h2 className="text-sm font-bold text-slate-900">
+              Bihar Region &amp; District
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAutoDetectLocation}
+            disabled={locating}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 ring-1 ring-emerald-300 transition hover:bg-emerald-100 disabled:opacity-60"
+          >
+            {locating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LocateFixed className="h-3.5 w-3.5 text-emerald-700" />
+            )}
+            {locating ? "Detecting..." : "Auto-Detect Location"}
+          </button>
         </div>
 
+        {geoStatus && (
+          <div className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-950 ring-1 ring-emerald-200">
+            {geoStatus}
+          </div>
+        )}
+
         <div className="space-y-3">
+          <BiharZoneMap
+            selectedRegionId={plot.regionId}
+            selectedDistrict={plot.district}
+            onSelectRegion={handleRegionChange}
+          />
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Agro-Climatic Zone
@@ -166,7 +245,7 @@ export function StepPlotContext({
         </div>
       </section>
 
-      {/* Plot Size & Sprayer Tank */}
+      {/* Plot Size & Visual Field Area Graphic */}
       <section className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <Ruler className="h-4 w-4 text-emerald-700" />
@@ -214,12 +293,64 @@ export function StepPlotContext({
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
-          <span>Converted Area:</span>
-          <span className="font-bold">
-            {Math.round(sqFt).toLocaleString()} sq ft · {formatNum(decimals, 1)}{" "}
-            Decimals · {formatNum(acres, 3)} Acres
-          </span>
+        {/* Visual Plot Size & Acre Comparison Graphic */}
+        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+          <div className="flex items-center justify-between text-xs font-medium text-emerald-950">
+            <span className="font-bold">Visual Plot Scale vs 1 Acre</span>
+            <span className="font-bold">
+              {Math.round(sqFt).toLocaleString()} sq ft · {formatNum(decimals, 1)}{" "}
+              Dec · {formatNum(acres, 3)} Ac
+            </span>
+          </div>
+
+          <div className="mt-2 flex items-center gap-3">
+            {/* Field grid graphic */}
+            <svg
+              width="58"
+              height="42"
+              viewBox="0 0 58 42"
+              className="shrink-0"
+              aria-label="Field plot visual"
+            >
+              <rect
+                x="2"
+                y="2"
+                width="54"
+                height="38"
+                rx="4"
+                fill="#DCFCE7"
+                stroke="#15803D"
+                strokeWidth="2"
+              />
+              <line x1="20" y1="2" x2="20" y2="40" stroke="#86EFAC" strokeWidth="1.5" />
+              <line x1="38" y1="2" x2="38" y2="40" stroke="#86EFAC" strokeWidth="1.5" />
+              <line x1="2" y1="15" x2="56" y2="15" stroke="#86EFAC" strokeWidth="1.5" />
+              <line x1="2" y1="28" x2="56" y2="28" stroke="#86EFAC" strokeWidth="1.5" />
+              <rect
+                x="3"
+                y="3"
+                width={Math.max(10, Math.round((acreFillPct / 100) * 52))}
+                height="36"
+                rx="3"
+                fill="#16A34A"
+                fillOpacity="0.45"
+              />
+            </svg>
+
+            <div className="min-w-0 flex-1">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-emerald-200">
+                <div
+                  className="h-full rounded-full bg-[#15803D] transition-all"
+                  style={{ width: `${acreFillPct}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-emerald-900">
+                Your plot is{" "}
+                <strong>{formatNum(acres * 100, 1)}% of 1 standard Acre</strong>{" "}
+                ({plot.landSize} {plot.landUnit} in {plot.district}).
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="mt-3">

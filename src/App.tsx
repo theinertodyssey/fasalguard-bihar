@@ -38,6 +38,7 @@ const DEFAULT_PLOT: PlotContext = {
 export function App() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [plot, setPlot] = useState<PlotContext>(DEFAULT_PLOT);
+  const [detectedCoords, setDetectedCoords] = useState<[number, number] | undefined>(undefined);
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [weatherTags, setWeatherTags] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
@@ -92,6 +93,10 @@ export function App() {
     setWeatherTags((prev) =>
       prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     );
+  };
+
+  const applyAutoWeather = (tags: string[]) => {
+    setWeatherTags((prev) => Array.from(new Set([...prev, ...tags])));
   };
 
   const callGeminiApi = async (payload: {
@@ -441,6 +446,7 @@ export function App() {
           <StepPlotContext
             plot={plot}
             onChange={handlePlotChange}
+            onDetectedCoords={(coords) => setDetectedCoords(coords)}
             onNext={() => setStep(2)}
           />
         )}
@@ -448,10 +454,12 @@ export function App() {
         {step === 2 && (
           <StepDiagnose
             plot={plot}
+            detectedCoords={detectedCoords}
             selectedSymptoms={selectedSymptoms}
             onToggleSymptom={toggleSymptom}
             weatherTags={weatherTags}
             onToggleWeather={toggleWeather}
+            onApplyAutoWeather={applyAutoWeather}
             notes={notes}
             onChangeNotes={setNotes}
             photo={photo}

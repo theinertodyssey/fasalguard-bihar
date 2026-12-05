@@ -120,6 +120,38 @@ async function fetchCommonsImages(query: string): Promise<SampleImage[]> {
   }
 }
 
+async function fetchOpenverseImages(query: string): Promise<SampleImage[]> {
+  if (!query || query.length < 3) return [];
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 2400);
+    const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(
+      query
+    )}&page_size=5`;
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": "FasalGuardBihar/1.0" },
+    });
+    clearTimeout(t);
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as {
+      results?: Array<{ title?: string; thumbnail?: string; url?: string }>;
+    };
+    const out: SampleImage[] = [];
+    for (const item of data.results || []) {
+      const imgUrl = item.thumbnail || item.url;
+      const caption = item.title || query;
+      const low = caption.toLowerCase();
+      if (!imgUrl || low.includes("diagram") || low.includes("chart")) continue;
+      out.push({ url: imgUrl, caption, source: "Openverse" });
+      if (out.length >= 2) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchReferenceImages(
   diseaseName: string,
   scientificName: string
@@ -135,6 +167,7 @@ async function fetchReferenceImages(
   if (cleanName) {
     tasks.push(fetchWikiSummaryImage(cleanName));
     tasks.push(fetchCommonsImages(cleanName));
+    tasks.push(fetchOpenverseImages(cleanName));
   }
 
   const settled = await Promise.all(tasks);

@@ -67,14 +67,22 @@ const SYMPTOM_TO_CONDITION_ID: Record<string, string> = {
   "potato-aphid-curl": "potato-aphid",
 };
 
+const SVG_CONDITION_IDS = new Set([
+  "paddy-leaf-folder",
+  "maize-nitrogen",
+  "potato-cutworm",
+  "potato-aphid",
+]);
+
 export function getSymptomImageUrl(symptomId: string): string | undefined {
   const condId = SYMPTOM_TO_CONDITION_ID[symptomId];
-  return condId ? `/images/conditions/${condId}.jpg` : undefined;
+  return condId ? getConditionImageUrl(condId) : undefined;
 }
 
 export function getConditionImageUrl(conditionId: string): string | undefined {
   if (!conditionId || conditionId.startsWith("ai-custom-")) return undefined;
-  return `/images/conditions/${conditionId}.jpg`;
+  const ext = SVG_CONDITION_IDS.has(conditionId) ? "svg" : "jpg";
+  return `/images/conditions/${conditionId}.${ext}`;
 }
 
 export const SYMPTOM_OPTIONS: SymptomOption[] = [

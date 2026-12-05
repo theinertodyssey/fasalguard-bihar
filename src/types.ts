@@ -26,12 +26,19 @@ export interface PlotContext {
   tankSizeLiters: number;
 }
 
+export interface SampleImage {
+  url: string;
+  caption: string;
+  source: string;
+}
+
 export interface CropCondition {
   id: string;
   crop: CropId;
   name: string;
   localHint: string;
   scientificName: string;
+  imageUrl?: string;
   category: ConditionCategory;
   severity: "high" | "moderate" | "low";
   seasonTrigger: string;
@@ -59,6 +66,7 @@ export interface SymptomOption {
   part: "Leaf" | "Stem / Whorl" | "Panicle / Ear / Tuber" | "Whole Patch";
   label: string;
   detail: string;
+  imageUrl?: string;
 }
 
 export interface DiagnosisResult {
@@ -69,6 +77,8 @@ export interface DiagnosisResult {
   aiReasoning: string;
   differentialNote: string;
   customAdvice?: string[];
+  sampleImages?: SampleImage[];
+  uploadedPhotoUrl?: string;
   alternatives: Array<{
     name: string;
     category: ConditionCategory;

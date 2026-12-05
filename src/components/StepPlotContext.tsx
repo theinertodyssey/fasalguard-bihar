@@ -52,26 +52,34 @@ export function StepPlotContext({
                 key={crop.id}
                 type="button"
                 onClick={() => onChange({ ...plot, crop: crop.id })}
-                className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
+                className={`flex flex-col items-start overflow-hidden rounded-xl border text-left transition ${
                   selected
                     ? "border-emerald-700 bg-emerald-50/90 ring-2 ring-emerald-700/20"
                     : "border-stone-200 bg-stone-50/60 hover:border-emerald-300"
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-1">
-                  <span className="text-sm font-bold text-slate-900">
-                    {crop.name}
-                  </span>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                <div className="relative h-24 w-full overflow-hidden bg-stone-200">
+                  <img
+                    src={crop.imageUrl}
+                    alt={`${crop.name} field`}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute right-1.5 top-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
                     {crop.season}
                   </span>
                 </div>
-                <span className="mt-0.5 text-xs font-medium text-emerald-800">
-                  Local: {crop.localName}
-                </span>
-                <span className="mt-1 text-[11px] leading-snug text-slate-600">
-                  {crop.tagline}
-                </span>
+                <div className="w-full p-2.5">
+                  <span className="block text-sm font-bold text-slate-900">
+                    {crop.name}
+                  </span>
+                  <span className="mt-0.5 block text-xs font-medium text-emerald-800">
+                    Local: {crop.localName}
+                  </span>
+                  <span className="mt-1 block text-[11px] leading-snug text-slate-600">
+                    {crop.tagline}
+                  </span>
+                </div>
               </button>
             );
           })}

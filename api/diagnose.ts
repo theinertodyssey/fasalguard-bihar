@@ -23,6 +23,137 @@ interface ApiResponse {
   setHeader: (name: string, value: string) => void;
 }
 
+interface SampleImage {
+  url: string;
+  caption: string;
+  source: string;
+}
+
+async function fetchWikiSummaryImage(title: string): Promise<SampleImage | null> {
+  if (!title || title.length < 3) return null;
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 2200);
+    const resp = await fetch(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+        title.replace(/\s+/g, "_")
+      )}`,
+      {
+        signal: controller.signal,
+        headers: { "User-Agent": "FasalGuardBihar/1.0 (https://fasal-triage-bihar.vercel.app)" },
+      }
+    );
+    clearTimeout(t);
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      title?: string;
+      thumbnail?: { source?: string };
+    };
+    if (data.thumbnail?.source) {
+      return {
+        url: data.thumbnail.source,
+        caption: data.title || title,
+        source: "Wikipedia",
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCommonsImages(query: string): Promise<SampleImage[]> {
+  if (!query || query.length < 3) return [];
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 2400);
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
+      query
+    )}&gsrlimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=480&format=json`;
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": "FasalGuardBihar/1.0 (https://fasal-triage-bihar.vercel.app)" },
+    });
+    clearTimeout(t);
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            imageinfo?: Array<{ mime?: string; thumburl?: string; url?: string }>;
+          }
+        >;
+      };
+    };
+    const results: SampleImage[] = [];
+    for (const page of Object.values(data.query?.pages || {})) {
+      const title = (page.title || "").replace(/^File:/, "").replace(/\.[^.]+$/, "");
+      const lower = title.toLowerCase();
+      const info = page.imageinfo?.[0];
+      if (!info?.mime?.startsWith("image/") || info.mime.includes("svg") || info.mime.includes("tiff")) {
+        continue;
+      }
+      if (
+        lower.includes("diagram") ||
+        lower.includes("map") ||
+        lower.includes("chart") ||
+        lower.includes("logo") ||
+        lower.includes("bento")
+      ) {
+        continue;
+      }
+      const imgUrl = info.thumburl || info.url;
+      if (imgUrl) {
+        results.push({
+          url: imgUrl,
+          caption: title.replace(/_/g, " "),
+          source: "Wikimedia Commons",
+        });
+      }
+      if (results.length >= 3) break;
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchReferenceImages(
+  diseaseName: string,
+  scientificName: string
+): Promise<SampleImage[]> {
+  const cleanSci = (scientificName || "").split("/")[0].replace(/\(.*?\)/g, "").trim();
+  const cleanName = (diseaseName || "").replace(/\(.*?\)/g, "").trim();
+
+  const tasks: Array<Promise<SampleImage | SampleImage[] | null>> = [];
+  if (cleanSci && !cleanSci.toLowerCase().includes("abiotic") && !cleanSci.toLowerCase().includes("healthy")) {
+    tasks.push(fetchWikiSummaryImage(cleanSci));
+    tasks.push(fetchCommonsImages(cleanSci));
+  }
+  if (cleanName) {
+    tasks.push(fetchWikiSummaryImage(cleanName));
+    tasks.push(fetchCommonsImages(cleanName));
+  }
+
+  const settled = await Promise.all(tasks);
+  const seen = new Set<string>();
+  const collected: SampleImage[] = [];
+  for (const item of settled) {
+    if (!item) continue;
+    const arr = Array.isArray(item) ? item : [item];
+    for (const img of arr) {
+      if (!seen.has(img.url)) {
+        seen.add(img.url);
+        collected.push(img);
+      }
+      if (collected.length >= 3) return collected;
+    }
+  }
+  return collected;
+}
+
 async function callGeminiModel(params: {
   apiKey: string;
   model: string;
@@ -180,8 +311,26 @@ Return JSON with this exact shape:
       };
 
       const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      const parsed = JSON.parse(rawText);
-      res.status(200).json({ ok: true, modelUsed: model, result: parsed });
+      const parsed = JSON.parse(rawText) as {
+        matchedConditionId?: string;
+        customCondition?: { name?: string; scientificName?: string };
+      };
+
+      let sampleImages: SampleImage[] = [];
+      const matchedId = parsed.matchedConditionId;
+      if (matchedId === "custom" && parsed.customCondition?.name) {
+        sampleImages = await fetchReferenceImages(
+          parsed.customCondition.name,
+          parsed.customCondition.scientificName || ""
+        );
+      } else if (matchedId) {
+        const ref = candidates.find((c) => c.id === matchedId);
+        if (ref) {
+          sampleImages = await fetchReferenceImages(ref.name, "");
+        }
+      }
+
+      res.status(200).json({ ok: true, modelUsed: model, result: parsed, sampleImages });
       return;
     } catch (err) {
       lastError = err instanceof Error ? err.message : "Gemini request failed";

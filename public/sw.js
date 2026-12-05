@@ -1,5 +1,14 @@
-const CACHE_NAME = "fasalguard-bihar-v2";
-const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.svg"];
+const CACHE_NAME = "fasalguard-bihar-v3";
+const APP_SHELL = [
+  "/",
+  "/index.html",
+  "/manifest.json",
+  "/icon-192.svg",
+  "/images/crops/paddy.jpg",
+  "/images/crops/maize.jpg",
+  "/images/crops/wheat.jpg",
+  "/images/crops/potato.jpg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -11,6 +11,7 @@ import {
   DiagnosisResult,
   PlotContext,
   QueuedPhotoCheck,
+  SampleImage,
   SavedFieldRecord,
 } from "./types";
 import { CompressedImage } from "./utils/imageCompress";
@@ -99,6 +100,7 @@ export function App() {
     weather: string[];
     noteText: string;
     imageBase64?: string;
+    imageDataUrl?: string;
   }): Promise<DiagnosisResult> => {
     const cropCandidates = CROP_CONDITIONS.filter(
       (c) => c.crop === payload.targetPlot.crop
@@ -141,6 +143,7 @@ export function App() {
 
       const data = (await resp.json()) as {
         ok?: boolean;
+        sampleImages?: SampleImage[];
         result?: {
           matchedConditionId?: string;
           confidence?: DiagnosisResult["confidence"];
@@ -242,6 +245,24 @@ export function App() {
         resolvedCondition = cropCandidates[0];
       }
 
+      const localImg =
+        !resolvedCondition.id.startsWith("ai-custom-")
+          ? `/images/conditions/${resolvedCondition.id}.jpg`
+          : undefined;
+      const mergedSamples: SampleImage[] = [];
+      if (localImg) {
+        mergedSamples.push({
+          url: localImg,
+          caption: `${resolvedCondition.name} (Verified Bihar Reference)`,
+          source: "Local Offline Library",
+        });
+      }
+      if (Array.isArray(data.sampleImages)) {
+        for (const s of data.sampleImages) {
+          if (mergedSamples.length < 3) mergedSamples.push(s);
+        }
+      }
+
       return {
         source: "gemini-ai",
         confidence: ai?.confidence || "High",
@@ -254,6 +275,8 @@ export function App() {
         customAdvice: Array.isArray(ai?.customAdvice)
           ? ai.customAdvice
           : undefined,
+        sampleImages: mergedSamples,
+        uploadedPhotoUrl: payload.imageDataUrl,
         alternatives: Array.isArray(ai?.alternatives) ? ai.alternatives : [],
         timestamp: new Date().toISOString(),
       };
@@ -287,6 +310,7 @@ export function App() {
             weather: weatherTags,
             noteText: notes,
             imageBase64: photo?.base64,
+            imageDataUrl: photo?.dataUrl,
           });
           setDiagnosis(aiResult);
           setStep(3);
@@ -321,6 +345,9 @@ export function App() {
         weatherTags,
         notes,
       });
+      if (photo?.dataUrl) {
+        localResult.uploadedPhotoUrl = photo.dataUrl;
+      }
       setDiagnosis(localResult);
       setStep(3);
     } finally {

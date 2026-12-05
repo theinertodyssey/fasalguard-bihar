@@ -150,6 +150,53 @@ export function StepTreatment({
           {diagnosis.aiReasoning}
         </p>
 
+        {/* Visual Comparison Strip: Farmer Photo + Reference Sample Images */}
+        {(diagnosis.uploadedPhotoUrl ||
+          (diagnosis.sampleImages && diagnosis.sampleImages.length > 0)) && (
+          <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+              Visual Reference Photos (Compare With Your Field)
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {diagnosis.uploadedPhotoUrl && (
+                <div className="overflow-hidden rounded-lg border border-emerald-300 bg-white">
+                  <img
+                    src={diagnosis.uploadedPhotoUrl}
+                    alt="Your uploaded crop photo"
+                    className="h-24 w-full object-cover"
+                  />
+                  <p className="truncate px-2 py-1 text-[10px] font-bold text-emerald-900">
+                    Your Field Photo
+                  </p>
+                </div>
+              )}
+              {diagnosis.sampleImages?.map((sample) => (
+                <div
+                  key={sample.url}
+                  className="overflow-hidden rounded-lg border border-stone-200 bg-white"
+                >
+                  <img
+                    src={sample.url}
+                    alt={sample.caption}
+                    loading="lazy"
+                    onError={(e) => {
+                      const card = e.currentTarget.parentElement;
+                      if (card) card.style.display = "none";
+                    }}
+                    className="h-24 w-full object-cover"
+                  />
+                  <p
+                    className="truncate px-2 py-1 text-[10px] font-medium text-slate-700"
+                    title={sample.caption}
+                  >
+                    {sample.caption}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Anti-Misdiagnosis Warning */}
         <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-950">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
@@ -285,16 +332,107 @@ export function StepTreatment({
 
         {/* Generic Molecule & Anti-Dealer-Upsell Box */}
         <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            ICAR / BAU Recommended Active Ingredient
-          </p>
-          <p className="mt-0.5 text-sm font-bold text-slate-900">
-            {cond.activeIngredient}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-600">
-            {cond.formulationExample} · Label rate: {cond.dosePerAcreValue}{" "}
-            {cond.doseUnit}/acre
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                ICAR / BAU Recommended Active Ingredient
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-slate-900">
+                {cond.activeIngredient}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {cond.formulationExample}
+                {cond.dosePerAcreValue > 0 &&
+                  ` · Label rate: ${cond.dosePerAcreValue} ${cond.doseUnit}/acre`}
+              </p>
+            </div>
+
+            {/* Visual WHO Toxicity Triangle & Tank Mixing Graphic */}
+            <div className="flex shrink-0 flex-col items-center rounded-lg bg-white px-2.5 py-2 ring-1 ring-stone-200">
+              <svg
+                width="36"
+                height="32"
+                viewBox="0 0 36 32"
+                aria-label="Toxicity classification diamond"
+              >
+                <polygon
+                  points="18,2 34,16 18,30 2,16"
+                  fill="#ffffff"
+                  stroke="#334155"
+                  strokeWidth="1.5"
+                />
+                <polygon
+                  points="18,16 33,16 18,29 3,16"
+                  fill={
+                    isYellowToxic
+                      ? "#F59E0B"
+                      : isNoChemical
+                      ? "#10B981"
+                      : "#0284C7"
+                  }
+                />
+              </svg>
+              <span className="mt-1 text-[9px] font-bold uppercase text-slate-700">
+                {isYellowToxic
+                  ? "Class II"
+                  : isNoChemical
+                  ? "Safe/Bio"
+                  : "Class III/IV"}
+              </span>
+            </div>
+          </div>
+
+          {cond.dosePerAcreValue > 0 && (
+            <div className="mt-2.5 flex items-center gap-3 rounded-lg bg-emerald-900/5 px-3 py-2 text-xs text-slate-800">
+              <svg
+                width="34"
+                height="34"
+                viewBox="0 0 36 36"
+                className="shrink-0"
+                aria-label="Knapsack sprayer tank visual"
+              >
+                <rect
+                  x="9"
+                  y="9"
+                  width="18"
+                  height="22"
+                  rx="4"
+                  fill="#12372A"
+                />
+                <rect x="13" y="5" width="10" height="4" rx="1.5" fill="#D97706" />
+                <rect
+                  x="12"
+                  y="16"
+                  width="12"
+                  height="11"
+                  rx="2"
+                  fill="#34D399"
+                  fillOpacity="0.85"
+                />
+                <path
+                  d="M27 14h4v14"
+                  fill="none"
+                  stroke="#334155"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div>
+                <p className="font-bold text-slate-900">
+                  Visual Mixing Guide ({plot.tankSizeLiters}L Knapsack Tank)
+                </p>
+                <p className="text-[11px] text-slate-700">
+                  Half-fill tank with clean water &rarr; mix{" "}
+                  <strong>
+                    {formatNum(plan.dosePerTank, 1)} {plan.doseUnit}
+                  </strong>{" "}
+                  of medicine &rarr; top up to {plot.tankSizeLiters}L &rarr;
+                  spray <strong>{formatNum(plan.tanksNeeded, 1)} tanks</strong>{" "}
+                  across your plot.
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-white p-2.5 text-xs text-slate-800 ring-1 ring-stone-200">
             <Store className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />

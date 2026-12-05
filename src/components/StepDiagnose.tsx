@@ -11,7 +11,7 @@ import {
   Clock,
 } from "lucide-react";
 import { WEATHER_TAGS } from "../data/biharRegions";
-import { CROPS, SYMPTOM_OPTIONS } from "../data/cropKnowledge";
+import { CROPS, SYMPTOM_OPTIONS, getSymptomImageUrl } from "../data/cropKnowledge";
 import { PlotContext } from "../types";
 import { CompressedImage, compressCropPhoto } from "../utils/imageCompress";
 
@@ -111,37 +111,48 @@ export function StepDiagnose({
           Tap the matching field symptoms below (no internet required).
         </p>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {cropSymptoms.map((sym) => {
             const active = selectedSymptoms.includes(sym.id);
+            const imgUrl = getSymptomImageUrl(sym.id);
             return (
               <button
                 key={sym.id}
                 type="button"
                 onClick={() => onToggleSymptom(sym.id)}
-                className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
+                className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
                   active
                     ? "border-emerald-700 bg-emerald-50/90 ring-2 ring-emerald-700/20"
                     : "border-stone-200 bg-stone-50/50 hover:border-emerald-300"
                 }`}
               >
-                <div
-                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                    active
-                      ? "border-emerald-700 bg-emerald-700 text-white"
-                      : "border-stone-300 bg-white"
-                  }`}
-                >
-                  {active && <CheckCircle2 className="h-3.5 w-3.5" />}
-                </div>
+                {imgUrl && (
+                  <img
+                    src={imgUrl}
+                    alt={sym.label}
+                    loading="lazy"
+                    className="h-16 w-16 shrink-0 rounded-lg border border-stone-200 bg-stone-200 object-cover"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 ring-1 ring-stone-200">
-                      {sym.part}
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900">
-                      {sym.label}
-                    </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 ring-1 ring-stone-200">
+                        {sym.part}
+                      </span>
+                      <span className="text-sm font-semibold leading-snug text-slate-900">
+                        {sym.label}
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                        active
+                          ? "border-emerald-700 bg-emerald-700 text-white"
+                          : "border-stone-300 bg-white"
+                      }`}
+                    >
+                      {active && <CheckCircle2 className="h-3.5 w-3.5" />}
+                    </div>
                   </div>
                   <p className="mt-1 text-xs leading-snug text-slate-600">
                     {sym.detail}

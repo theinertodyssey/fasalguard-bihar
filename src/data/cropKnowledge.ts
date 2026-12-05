@@ -6,6 +6,7 @@ export const CROPS: Array<{
   localName: string;
   season: string;
   tagline: string;
+  imageUrl: string;
 }> = [
   {
     id: "paddy",
@@ -13,6 +14,7 @@ export const CROPS: Array<{
     localName: "Dhan",
     season: "Kharif",
     tagline: "BLB, Blast, Sheath Blight, Brown Spot, BPH, Stem Borer & Khaira",
+    imageUrl: "/images/crops/paddy.jpg",
   },
   {
     id: "maize",
@@ -20,6 +22,7 @@ export const CROPS: Array<{
     localName: "Makka",
     season: "Rabi & Kharif",
     tagline: "Fall Armyworm, Turcicum/Maydis Blight, Stem Borer & Nitrogen check",
+    imageUrl: "/images/crops/maize.jpg",
   },
   {
     id: "wheat",
@@ -27,6 +30,7 @@ export const CROPS: Array<{
     localName: "Gehun",
     season: "Rabi",
     tagline: "Spot Blotch, Yellow/Brown Rust, Aphids & Termites",
+    imageUrl: "/images/crops/wheat.jpg",
   },
   {
     id: "potato",
@@ -34,8 +38,44 @@ export const CROPS: Array<{
     localName: "Aalu",
     season: "Rabi",
     tagline: "Late Blight (fog alert), Early Blight, Black Scurf, Aphids & Cutworm",
+    imageUrl: "/images/crops/potato.jpg",
   },
 ];
+
+const SYMPTOM_TO_CONDITION_ID: Record<string, string> = {
+  "paddy-water-soaked-stripes": "paddy-blb",
+  "paddy-spindle-lesions": "paddy-blast",
+  "paddy-sheath-bands": "paddy-sheath-blight",
+  "paddy-brown-spot": "paddy-brown-spot",
+  "paddy-leaf-folder": "paddy-leaf-folder",
+  "paddy-dead-heart": "paddy-stem-borer",
+  "paddy-hopperburn": "paddy-bph",
+  "paddy-rusty-zinc": "paddy-khaira",
+  "maize-whorl-frass": "maize-faw",
+  "maize-cigar-lesions": "maize-turcicum",
+  "maize-maydis-spots": "maize-maydis",
+  "maize-stem-tunnel": "maize-stem-borer",
+  "maize-nitrogen-v": "maize-nitrogen",
+  "wheat-spot-blotch": "wheat-spot-blotch",
+  "wheat-rust-stripes": "wheat-rust",
+  "wheat-aphids": "wheat-aphids",
+  "wheat-termites": "wheat-termites",
+  "potato-late-blight": "potato-late-blight",
+  "potato-early-blight": "potato-early-blight",
+  "potato-black-scurf": "potato-black-scurf",
+  "potato-cutworm": "potato-cutworm",
+  "potato-aphid-curl": "potato-aphid",
+};
+
+export function getSymptomImageUrl(symptomId: string): string | undefined {
+  const condId = SYMPTOM_TO_CONDITION_ID[symptomId];
+  return condId ? `/images/conditions/${condId}.jpg` : undefined;
+}
+
+export function getConditionImageUrl(conditionId: string): string | undefined {
+  if (!conditionId || conditionId.startsWith("ai-custom-")) return undefined;
+  return `/images/conditions/${conditionId}.jpg`;
+}
 
 export const SYMPTOM_OPTIONS: SymptomOption[] = [
   // PADDY

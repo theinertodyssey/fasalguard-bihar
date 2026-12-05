@@ -130,6 +130,13 @@ export function runOfflineTriage(params: {
     primaryCondition: top.condition,
     aiReasoning: reasoningParts.join(" "),
     differentialNote: top.condition.whyNotOther,
+    sampleImages: [
+      {
+        url: `/images/conditions/${top.condition.id}.jpg`,
+        caption: `${top.condition.name} (Offline Reference)`,
+        source: "Local Offline Library",
+      },
+    ],
     alternatives: scored.slice(1, 3).map((item) => ({
       name: item.condition.name,
       category: item.condition.category,

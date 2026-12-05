@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#ECFDF5"/>
+  <path d="M74 176 Q66 105 42 42 Q64 95 86 176 Z" fill="#15803D"/>
+  <path d="M126 176 Q134 105 158 42 Q136 95 114 176 Z" fill="#16A34A"/>
+  <path d="M94 172 L96 34 Q102 22 106 34 L108 172 Z" fill="#EAB308" stroke="#A16207" stroke-width="1.5"/>
+  <path d="M100 18 L100 6 M95 11 L100 5 L105 11" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="101" cy="146" r="5.5" fill="#451A03" stroke="#FEF3C7" stroke-width="1.5"/>
+  <text x="100" y="192" font-family="sans-serif" font-size="11" font-weight="bold" fill="#713F12" text-anchor="middle">Dead Heart (Central Shoot)</text>
+</svg>

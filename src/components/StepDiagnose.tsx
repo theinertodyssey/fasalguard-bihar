@@ -92,6 +92,7 @@ export function StepDiagnose({
   const [liveWeather, setLiveWeather] = useState<LiveWeatherSummary | null>(null);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [speechLoadingId, setSpeechLoadingId] = useState<string | null>(null);
 
   const cropMeta = CROPS.find((c) => c.id === plot.crop);
   const cropSymptoms = SYMPTOM_OPTIONS.filter((s) => s.crop === plot.crop);
@@ -127,16 +128,24 @@ export function StepDiagnose({
   }, [plot.district, effectiveOnline]);
 
   const handleSpeak = (id: string, text: string) => {
-    if (speakingId === id) {
+    if (speakingId === id || speechLoadingId === id) {
       stopSpeaking();
       setSpeakingId(null);
+      setSpeechLoadingId(null);
       return;
     }
-    speakText(
-      text,
-      () => setSpeakingId(id),
-      () => setSpeakingId(null)
-    );
+    void speakText(text, {
+      preferNeural: effectiveOnline,
+      onLoading: () => setSpeechLoadingId(id),
+      onStart: () => {
+        setSpeechLoadingId(null);
+        setSpeakingId(id);
+      },
+      onEnd: () => {
+        setSpeechLoadingId(null);
+        setSpeakingId(null);
+      },
+    });
   };
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -192,6 +201,7 @@ export function StepDiagnose({
             const active = selectedSymptoms.includes(sym.id);
             const imgUrl = getSymptomImageUrl(sym.id);
             const isSpeaking = speakingId === sym.id;
+            const isSpeechLoading = speechLoadingId === sym.id;
             return (
               <div
                 key={sym.id}
@@ -254,7 +264,9 @@ export function StepDiagnose({
                     title="Read symptom aloud"
                     aria-label="Read symptom aloud"
                   >
-                    {isSpeaking ? (
+                    {isSpeechLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                    ) : isSpeaking ? (
                       <VolumeX className="h-3.5 w-3.5" />
                     ) : (
                       <Volume2 className="h-3.5 w-3.5" />

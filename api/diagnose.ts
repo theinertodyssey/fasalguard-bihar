@@ -153,11 +153,15 @@ async function fetchOpenverseImages(query: string): Promise<SampleImage[]> {
 }
 
 async function fetchReferenceImages(
+  crop: string,
   diseaseName: string,
   scientificName: string
 ): Promise<SampleImage[]> {
   const cleanSci = (scientificName || "").split("/")[0].replace(/\(.*?\)/g, "").trim();
   const cleanName = (diseaseName || "").replace(/\(.*?\)/g, "").trim();
+  const cropScopedName = cleanName.toLowerCase().includes(crop.toLowerCase())
+    ? cleanName
+    : `${crop} ${cleanName}`;
 
   const tasks: Array<Promise<SampleImage | SampleImage[] | null>> = [];
   if (cleanSci && !cleanSci.toLowerCase().includes("abiotic") && !cleanSci.toLowerCase().includes("healthy")) {
@@ -166,8 +170,8 @@ async function fetchReferenceImages(
   }
   if (cleanName) {
     tasks.push(fetchWikiSummaryImage(cleanName));
-    tasks.push(fetchCommonsImages(cleanName));
-    tasks.push(fetchOpenverseImages(cleanName));
+    tasks.push(fetchCommonsImages(cropScopedName));
+    tasks.push(fetchOpenverseImages(cropScopedName));
   }
 
   const settled = await Promise.all(tasks);
@@ -353,14 +357,10 @@ Return JSON with this exact shape:
       const matchedId = parsed.matchedConditionId;
       if (matchedId === "custom" && parsed.customCondition?.name) {
         sampleImages = await fetchReferenceImages(
+          crop,
           parsed.customCondition.name,
           parsed.customCondition.scientificName || ""
         );
-      } else if (matchedId) {
-        const ref = candidates.find((c) => c.id === matchedId);
-        if (ref) {
-          sampleImages = await fetchReferenceImages(ref.name, "");
-        }
       }
 
       res.status(200).json({ ok: true, modelUsed: model, result: parsed, sampleImages });

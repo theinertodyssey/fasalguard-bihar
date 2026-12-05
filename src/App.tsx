@@ -479,6 +479,7 @@ export function App() {
             isSaved={isSaved}
             onStartOver={handleStartOver}
             onAdjustPlot={() => setStep(1)}
+            effectiveOnline={effectiveOnline}
           />
         )}
 

@@ -37,6 +37,7 @@ interface StepTreatmentProps {
   isSaved: boolean;
   onStartOver: () => void;
   onAdjustPlot: () => void;
+  effectiveOnline: boolean;
 }
 
 const CATEGORY_STYLE: Record<
@@ -96,9 +97,11 @@ export function StepTreatment({
   isSaved,
   onStartOver,
   onAdjustPlot,
+  effectiveOnline,
 }: StepTreatmentProps) {
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechLoading, setSpeechLoading] = useState(false);
 
   const cond = diagnosis.primaryCondition;
   const plan = calculateDosagePlan(plot, cond);
@@ -125,16 +128,24 @@ export function StepTreatment({
   ].join(" ");
 
   const handleToggleSpeech = () => {
-    if (isSpeaking) {
+    if (isSpeaking || speechLoading) {
       stopSpeaking();
       setIsSpeaking(false);
+      setSpeechLoading(false);
       return;
     }
-    speakText(
-      speechSummary,
-      () => setIsSpeaking(true),
-      () => setIsSpeaking(false)
-    );
+    void speakText(speechSummary, {
+      preferNeural: effectiveOnline,
+      onLoading: () => setSpeechLoading(true),
+      onStart: () => {
+        setSpeechLoading(false);
+        setIsSpeaking(true);
+      },
+      onEnd: () => {
+        setSpeechLoading(false);
+        setIsSpeaking(false);
+      },
+    });
   };
 
   const shareText = [
@@ -224,7 +235,11 @@ export function StepTreatment({
                   : "bg-[#12372A] text-white hover:bg-emerald-900"
               }`}
             >
-              {isSpeaking ? (
+              {speechLoading ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 animate-pulse" /> Loading Voice...
+                </>
+              ) : isSpeaking ? (
                 <>
                   <VolumeX className="h-3.5 w-3.5" /> Stop Voice
                 </>

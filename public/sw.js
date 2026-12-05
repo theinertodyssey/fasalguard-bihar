@@ -1,4 +1,4 @@
-const CACHE_NAME = "fasalguard-bihar-v4";
+const CACHE_NAME = "fasalguard-bihar-v6";
 const APP_SHELL = [
   "/",
   "/index.html",

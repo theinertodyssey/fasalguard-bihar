@@ -69,6 +69,7 @@ const SYMPTOM_TO_CONDITION_ID: Record<string, string> = {
 
 const SVG_CONDITION_IDS = new Set([
   "paddy-leaf-folder",
+  "paddy-stem-borer",
   "maize-nitrogen",
   "potato-cutworm",
   "potato-aphid",

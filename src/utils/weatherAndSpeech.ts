@@ -86,38 +86,150 @@ export async function fetchLiveBiharWeather(
 }
 
 export function isSpeechSupported(): boolean {
-  return typeof window !== "undefined" && "speechSynthesis" in window;
+  return (
+    typeof window !== "undefined" &&
+    ("Audio" in window || "speechSynthesis" in window)
+  );
 }
 
+let activeAudio: HTMLAudioElement | null = null;
+let activeAbort: AbortController | null = null;
+const audioCache = new Map<string, string>();
+
 export function stopSpeaking(): void {
-  if (isSpeechSupported()) {
+  if (activeAbort) {
+    activeAbort.abort();
+    activeAbort = null;
+  }
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio.currentTime = 0;
+    activeAudio = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
 }
 
-export function speakText(
+function pickBestBrowserVoice(): SpeechSynthesisVoice | undefined {
+  if (!("speechSynthesis" in window)) return undefined;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return undefined;
+
+  const priorityTerms = [
+    "natural",
+    "neural",
+    "google",
+    "neerja",
+    "rishi",
+    "samantha",
+    "en-in",
+  ];
+
+  const scored = voices
+    .filter((v) => v.lang.toLowerCase().startsWith("en"))
+    .map((v) => {
+      const low = `${v.name} ${v.lang}`.toLowerCase();
+      let score = 0;
+      priorityTerms.forEach((term, idx) => {
+        if (low.includes(term)) score += (priorityTerms.length - idx) * 10;
+      });
+      if (low.includes("espeak")) score -= 50;
+      return { voice: v, score };
+    });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.voice;
+}
+
+function fallbackBrowserSpeak(
   text: string,
   onStart?: () => void,
   onEnd?: () => void
 ): void {
-  if (!isSpeechSupported()) return;
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-IN";
-  utterance.rate = 0.94;
-  utterance.pitch = 1.0;
-
-  const voices = window.speechSynthesis.getVoices();
-  const indianVoice =
-    voices.find((v) => v.lang.toLowerCase().includes("en-in")) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-  if (indianVoice) {
-    utterance.voice = indianVoice;
-  }
+  utterance.rate = 0.96;
+  utterance.pitch = 1.02;
+  const voice = pickBestBrowserVoice();
+  if (voice) utterance.voice = voice;
 
   utterance.onstart = () => onStart?.();
   utterance.onend = () => onEnd?.();
   utterance.onerror = () => onEnd?.();
-
   window.speechSynthesis.speak(utterance);
+}
+
+/**
+ * Plays natural neural speech via /api/tts (Gemini TTS) when online,
+ * and falls back cleanly to smart-ranked browser SpeechSynthesis offline.
+ */
+export async function speakText(
+  text: string,
+  options?: {
+    preferNeural?: boolean;
+    onLoading?: () => void;
+    onStart?: () => void;
+    onEnd?: () => void;
+  }
+): Promise<void> {
+  stopSpeaking();
+  const preferNeural = options?.preferNeural ?? true;
+
+  if (preferNeural && typeof navigator !== "undefined" && navigator.onLine) {
+    try {
+      const cachedUrl = audioCache.get(text);
+      let audioUrl = cachedUrl;
+
+      if (!audioUrl) {
+        options?.onLoading?.();
+        const controller = new AbortController();
+        activeAbort = controller;
+        const timer = setTimeout(() => controller.abort(), 9000);
+
+        const resp = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ text, voiceName: "Kore" }),
+        });
+        clearTimeout(timer);
+        activeAbort = null;
+
+        if (!resp.ok) {
+          throw new Error(`TTS HTTP ${resp.status}`);
+        }
+        const blob = await resp.blob();
+        audioUrl = URL.createObjectURL(blob);
+        audioCache.set(text, audioUrl);
+      }
+
+      const audio = new Audio(audioUrl);
+      activeAudio = audio;
+      audio.onplay = () => options?.onStart?.();
+      audio.onended = () => {
+        activeAudio = null;
+        options?.onEnd?.();
+      };
+      audio.onerror = () => {
+        activeAudio = null;
+        fallbackBrowserSpeak(text, options?.onStart, options?.onEnd);
+      };
+      await audio.play();
+      return;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        options?.onEnd?.();
+        return;
+      }
+      // Fall back smoothly to local browser TTS
+    }
+  }
+
+  fallbackBrowserSpeak(text, options?.onStart, options?.onEnd);
 }
